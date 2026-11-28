@@ -4,7 +4,25 @@ import { useLatteAuthentication } from './auth/useLatteAuthentication'
 import type { LatteProduct, LatteRuntime, ProductContext } from './product/contract'
 import { functionPathsFromRoutes, resolveProductRoute } from './product/runtime.mjs'
 import { useMapsShell } from './shell/useMapsShell'
+import { currentTheme, setTheme } from './theme'
 import './App.css'
+
+function ThemeToggle() {
+  const [theme, setThemeState] = useState(currentTheme)
+  const next = theme === 'dark' ? 'light' : 'dark'
+  return (
+    <button
+      className="nav-button theme-toggle"
+      type="button"
+      onClick={() => {
+        setTheme(next)
+        setThemeState(next)
+      }}
+    >
+      {next === 'dark' ? 'Dark theme' : 'Light theme'}
+    </button>
+  )
+}
 
 const COLLAPSED_KEY = 'latte.sidebar.collapsed'
 
@@ -189,6 +207,7 @@ export default function App<Services extends object>({ runtime, product }: Props
           <p className="topbar-org">{brandName}</p>
           <div className="topbar-account">
             <span className="topbar-user">{userName}</span>
+            <ThemeToggle />
             <button className="nav-button" type="button" onClick={() => { void logout() }}>
               Sign out
             </button>

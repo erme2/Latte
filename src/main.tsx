@@ -4,8 +4,11 @@ import { assertBrowserOrigin, loadLatteRuntimeConfig } from '@erme2/latte'
 import App from './App'
 import { ReleaseBadge } from './ReleaseBadge'
 import './index.css'
+import { initTheme } from './theme'
 import { product } from './product/manifest'
 import { createLatteRuntime } from './product/contract'
+
+initTheme()
 
 const root = createRoot(document.getElementById('root')!)
 

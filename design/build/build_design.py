@@ -30,7 +30,7 @@ TOKENS = {
     "surface": ("#FFFFFF", "#172635"),
     "text": ("#2A4A66", "#C9D6E3"),
     "textStrong": ("#14395C", "#F1F6FB"),
-    "muted": ("#5F7389", "#94A6B8"),
+    "muted": ("#566A80", "#94A6B8"),
     "border": ("#D6E0EA", "#2A3D50"),
     "accent": ("#2B6CA3", "#6AAEE6"),
     "accentStrong": ("#1F5685", "#9FD0F5"),  # src/index.css --accent-strong: primary buttons
