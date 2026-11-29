@@ -84,3 +84,34 @@ assert.match(appTsx, /<ThemeToggle \/>/)
 const theme = readFileSync('src/theme.ts', 'utf8')
 assert.match(theme, /prefers-color-scheme: dark/)
 assert.match(theme, /localStorage/)
+
+// The toggle follows the applied theme, including a system change while it is mounted.
+assert.match(appTsx, /useSyncExternalStore\(subscribeTheme, currentTheme\)/)
+const ts = await import('typescript')
+const compiled = ts.default.transpileModule(theme, { compilerOptions: { module: 'ESNext', target: 'ES2020' } }).outputText
+let systemDark = false
+let mediaListener = () => {}
+const store = new Map()
+globalThis.window = {
+  matchMedia: () => ({
+    get matches() { return systemDark },
+    addEventListener: (_event, listener) => { mediaListener = listener },
+  }),
+  localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+}
+globalThis.document = { documentElement: { dataset: {} } }
+const themeModule = await import(`data:text/javascript,${encodeURIComponent(compiled)}`)
+themeModule.initTheme()
+let notified = 0
+const unsubscribe = themeModule.subscribeTheme(() => { notified += 1 })
+assert.equal(themeModule.currentTheme(), 'light')
+systemDark = true
+mediaListener()
+assert.equal(themeModule.currentTheme(), 'dark')
+assert.equal(notified, 1, 'a system theme change must notify subscribers')
+themeModule.setTheme('light')
+assert.equal(notified, 2, 'a chosen theme must notify subscribers')
+systemDark = false
+unsubscribe()
+mediaListener()
+assert.equal(notified, 2, 'unsubscribed listeners are not notified')

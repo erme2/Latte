@@ -1,23 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { hasUserRole, mapsRecordPath } from '@erme2/latte'
 import { useLatteAuthentication } from './auth/useLatteAuthentication'
 import type { LatteProduct, LatteRuntime, ProductContext } from './product/contract'
 import { functionPathsFromRoutes, resolveProductRoute } from './product/runtime.mjs'
 import { useMapsShell } from './shell/useMapsShell'
-import { currentTheme, setTheme } from './theme'
+import { currentTheme, setTheme, subscribeTheme } from './theme'
 import './App.css'
 
 function ThemeToggle() {
-  const [theme, setThemeState] = useState(currentTheme)
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme)
   const next = theme === 'dark' ? 'light' : 'dark'
   return (
     <button
       className="nav-button theme-toggle"
       type="button"
-      onClick={() => {
-        setTheme(next)
-        setThemeState(next)
-      }}
+      onClick={() => setTheme(next)}
     >
       {next === 'dark' ? 'Dark theme' : 'Light theme'}
     </button>

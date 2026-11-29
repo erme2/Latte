@@ -19,8 +19,19 @@ export function currentTheme(): ThemeChoice {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 }
 
+const listeners = new Set<() => void>()
+
+// Lets components follow the applied theme, including system-driven changes.
+export function subscribeTheme(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
 function apply(theme: ThemeChoice): void {
   document.documentElement.dataset.theme = theme
+  listeners.forEach((listener) => listener())
 }
 
 // Follow the system setting until the user picks a theme; then keep their choice.
