@@ -37,6 +37,8 @@ export type {
   InvitationsService,
   InvitationStatus,
 } from './invitations.js'
+export { pageRange, pageWindow } from './paging.js'
+export type { PageItem } from './paging.js'
 export { createCrudService, CrudValidationError } from './crud.js'
 export type { CrudFieldError, CrudList, CrudListQuery, CrudPagination, CrudRow, CrudService } from './crud.js'
 export {

@@ -393,7 +393,8 @@ export type RecordFormField = {
 export type RecordView = {
   title: string
   primaryKey: string | null
-  columns: { name: string; label: string; sortable: boolean }[]
+  /** `chip`: show the value as a status chip (the field's `ui.widget` is `chip`, `badge` or `status`; a field named `status` without a widget). */
+  columns: { name: string; label: string; sortable: boolean; chip: boolean }[]
   sort: { name: string; order: 'asc' | 'desc' } | null
   fields: RecordFormField[]
 }
@@ -442,7 +443,11 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
   return {
     title: table.ui?.label?.trim() || table.table,
     primaryKey: primary?.name ?? null,
-    columns: columnFields.map((field) => ({ name: field.name, label: label(field), sortable: field.sortable })),
+    columns: columnFields.map((field) => {
+      const widget = field.ui?.widget
+      const chip = typeof widget === 'string' && widget !== '' ? ['chip', 'badge', 'status'].includes(widget) : field.name === 'status'
+      return { name: field.name, label: label(field), sortable: field.sortable, chip }
+    }),
     sort: sortField ? { name: sortField.name, order: rawSort.startsWith('-') ? 'desc' : 'asc' } : null,
     fields: visible
       .filter((field) => !field.computed)

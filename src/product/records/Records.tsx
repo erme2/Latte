@@ -4,26 +4,17 @@ import {
   CrudValidationError,
   recordFieldValue,
   recordFormBody,
-  type CrudPagination,
-  type CrudRow,
   type RecordView,
 } from '@erme2/latte'
 import type { ProductPageProps } from '../contract'
 import type { ProductServices } from '../services'
+import { RecordList, type RecordMode } from './RecordList'
 
 type Props = ProductPageProps<ProductServices>
 
-const pageSize = 20
-
 type View = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'ready'; view: RecordView }
-type Mode = { type: 'list' } | { type: 'form'; key: string | null; row: CrudRow | null }
+type Mode = RecordMode
 type FormValues = Record<string, string | boolean>
-
-function cell(value: unknown): string {
-  if (value === null || value === undefined) return ''
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  return typeof value === 'object' ? JSON.stringify(value) : String(value)
-}
 
 function RecordForm({ view, table, mode, context, onDone }: {
   view: RecordView
@@ -109,119 +100,6 @@ function RecordForm({ view, table, mode, context, onDone }: {
         <button className="button secondary" type="button" disabled={busy} onClick={onDone}>Cancel</button>
       </div>
     </form>
-  )
-}
-
-function RecordList({ view, table, context, onOpen }: {
-  view: RecordView
-  table: string
-  context: Props['context']
-  onOpen: (mode: Mode) => void
-}) {
-  const { crud } = context.services
-  const [page, setPage] = useState(1)
-  const [sort, setSort] = useState(view.sort)
-  const [data, setData] = useState<
-    { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: CrudRow[]; pagination: CrudPagination }
-  >({ status: 'loading' })
-  const [confirming, setConfirming] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [reload, setReload] = useState(0)
-
-  useEffect(() => {
-    let current = true
-    setData({ status: 'loading' })
-    crud.list(table, { page, limit: pageSize, ...(sort ? { sort: sort.name, order: sort.order } : {}) })
-      .then(({ rows, pagination }) => { if (current) setData({ status: 'ready', rows, pagination }) })
-      .catch(() => { if (current) setData({ status: 'error' }) })
-    return () => { current = false }
-  }, [crud, table, page, sort, reload])
-
-  const keyOf = (row: CrudRow) => (view.primaryKey === null ? null : String(row[view.primaryKey] ?? ''))
-
-  async function remove(key: string) {
-    setNotice(null)
-    try {
-      await crud.remove(table, key)
-      setNotice('Record deleted.')
-      setReload((count) => count + 1)
-    } catch {
-      setNotice('Pane could not delete the record. Try again.')
-    }
-    setConfirming(null)
-  }
-
-  const pages = data.status === 'ready' && data.pagination.total !== null
-    ? Math.max(1, Math.ceil(data.pagination.total / pageSize))
-    : null
-  const canEdit = view.primaryKey !== null
-
-  return (
-    <>
-      <div className="record-toolbar">
-        <h2>{view.title}</h2>
-        <button className="button" type="button" onClick={() => onOpen({ type: 'form', key: null, row: null })}>New record</button>
-      </div>
-      {notice ? <p role="status">{notice}</p> : null}
-      {data.status === 'loading' ? <p aria-live="polite">Loading…</p> : null}
-      {data.status === 'error' ? <p role="alert">Pane could not load these records. Reload the page to try again.</p> : null}
-      {data.status === 'ready' ? (
-        data.rows.length === 0 ? <p>No records yet.</p> : (
-          <div className="record-table">
-            <table aria-label={`${view.title} records`}>
-              <thead>
-                <tr>
-                  {view.columns.map((column) => (
-                    <th key={column.name} scope="col" aria-sort={sort?.name === column.name ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined}>
-                      {column.sortable ? (
-                        <button className="sort-button" type="button" onClick={() => {
-                          setPage(1)
-                          setSort((previous) => ({ name: column.name, order: previous?.name === column.name && previous.order === 'asc' ? 'desc' : 'asc' }))
-                        }}>{column.label}</button>
-                      ) : column.label}
-                    </th>
-                  ))}
-                  {canEdit ? <th scope="col">Actions</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((row, index) => {
-                  const key = keyOf(row)
-                  return (
-                    <tr key={key ?? index}>
-                      {view.columns.map((column) => <td key={column.name}>{cell(row[column.name])}</td>)}
-                      {canEdit && key !== null ? (
-                        <td><div className="record-row-actions">
-                          {confirming === key ? (
-                            <>
-                              <span>Delete this record?</span>
-                              <button className="button danger" type="button" onClick={() => { void remove(key) }}>Confirm delete</button>
-                              <button className="button secondary" type="button" onClick={() => setConfirming(null)}>Cancel</button>
-                            </>
-                          ) : (
-                            <>
-                              <button className="button secondary" type="button" onClick={() => onOpen({ type: 'form', key, row })}>Edit</button>
-                              <button className="button secondary" type="button" onClick={() => { setNotice(null); setConfirming(key) }}>Delete</button>
-                            </>
-                          )}
-                        </div></td>
-                      ) : null}
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )
-      ) : null}
-      {data.status === 'ready' && (page > 1 || (pages !== null && pages > 1)) ? (
-        <nav className="record-pager" aria-label="Pages">
-          <button className="button secondary" type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-          <span>Page {page}{pages !== null ? ` of ${pages}` : ''}</span>
-          <button className="button secondary" type="button" disabled={pages !== null ? page >= pages : data.rows.length < pageSize} onClick={() => setPage(page + 1)}>Next</button>
-        </nav>
-      ) : null}
-    </>
   )
 }
 
