@@ -48,7 +48,8 @@ function RecordForm({ view, table, mode, context, onDone }: {
   }, [focusTick])
 
   function leave() {
-    if (dirty && !busy) setConfirmLeave(true)
+    if (busy) return
+    if (dirty) setConfirmLeave(true)
     else onDone()
   }
 
@@ -122,7 +123,7 @@ function RecordForm({ view, table, mode, context, onDone }: {
   return (
     <>
       {backSlot ? createPortal(
-        <button className="back-button" type="button" aria-label={`Back to ${view.title}`} onClick={leave}>
+        <button className="back-button" type="button" aria-label={`Back to ${view.title}`} disabled={busy} onClick={leave}>
           <span aria-hidden="true">‹</span>
         </button>,
         backSlot,
