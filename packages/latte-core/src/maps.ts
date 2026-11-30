@@ -388,6 +388,8 @@ export type RecordFormField = {
   /** For a `json` input: Pane's `array` type takes a native array, its `json` type a JSON string. */
   wire: 'array' | 'json' | null
   readOnly: boolean
+  /** The form section the field belongs to (`ui.group`); null when the map has no groups. */
+  group: string | null
 }
 
 export type RecordView = {
@@ -458,6 +460,7 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
         input: input(field),
         wire: field.type === 'array' ? 'array' : field.type === 'json' ? 'json' : null,
         readOnly: field.primary,
+        group: typeof field.ui?.group === 'string' && field.ui.group.trim() !== '' ? field.ui.group.trim() : null,
       })),
   }
 }

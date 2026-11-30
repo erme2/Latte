@@ -98,7 +98,8 @@
 }
 
 .menu-button,
-.menu-backdrop {
+.menu-backdrop,
+.topbar-back {
   display: none;
 }
 
@@ -609,13 +610,38 @@
   overflow-wrap: anywhere;
 }
 
+.back-button {
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  color: var(--color-accent-strong);
+  background: none;
+  font: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.back-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.record-heading { margin: 0; color: var(--color-text-strong); }
+
+.record-section { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.record-section legend { margin-bottom: 12px; padding: 0; color: var(--color-text-strong); font-size: 16px; font-weight: 700; }
+.record-section + .record-section { padding-top: 16px; border-top: 1px solid var(--color-border); }
+
+.record-error { margin: 0; color: var(--color-danger); font-size: 14px; }
+.record-field small.record-error { color: var(--color-danger); }
+
+.record-actions, .record-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
 .record-form {
   display: grid;
   gap: 16px;
   max-width: 720px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 20px;
+  border-radius: 12px;
+  padding: 24px;
   background: var(--color-surface);
 }
 
@@ -748,6 +774,10 @@
     align-items: center;
     justify-content: center;
   }
+
+  /* A page's back button (record form) takes the Menu button's place. */
+  .topbar-back:not(:empty) { display: inline-flex; }
+  .topbar:has(.topbar-back:not(:empty)) .menu-button { display: none; }
 
   .topbar {
     padding: 0 16px;

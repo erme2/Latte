@@ -103,6 +103,21 @@ assert.doesNotMatch(list, /Load more/)
 const css = readFileSync('src/App.css', 'utf8')
 assert.match(css, /@media \(max-width: 720px\) \{\s+\.record-optional/)
 
+// The edit form (Latte#100): sections from the map's groups, Save and Cancel, confirm on unsaved changes, back button on phones.
+const grouped = buildRecordView({ ...map, fields: map.fields.map((item, index) => ({ ...item, ui: { ...item.ui, ...(index === 1 ? { group: ' Basics ' } : {}) } })) })
+assert.equal(grouped.fields.find((item) => item.name === 'name').group, 'Basics')
+assert.ok(view.fields.every((item) => item.group === null))
+const form = readFileSync('src/product/records/Records.tsx', 'utf8')
+assert.match(form, /<fieldset className="record-section"/)
+assert.match(form, /<legend>\{section\.title\}<\/legend>/)
+assert.match(form, /Discard your unsaved changes\?/)
+assert.match(form, /querySelector<HTMLElement>\('\[aria-invalid="true"\]'\)\?\.focus\(\)/)
+assert.match(form, /createPortal\(/)
+assert.match(form, />Save changes<\/button>|\{editing \? 'Save changes'/)
+assert.match(form, />Cancel<\/button>/)
+assert.match(readFileSync('src/App.tsx', 'utf8'), /id="topbar-back"/)
+assert.match(css, /\.topbar:has\(\.topbar-back:not\(:empty\)\) \.menu-button \{ display: none; \}/)
+
 // The records route needs the records function and takes the source and table from the path.
 const routes = [{ id: 'records', path: '/records/:source/:table', function: 'records' }]
 assert.deepEqual(resolveProductRoute(routes, '/records/app/products', 'admin', new Set(['records'])).params, { source: 'app', table: 'products' })

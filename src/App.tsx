@@ -201,6 +201,8 @@ export default function App<Services extends object>({ runtime, product }: Props
           >
             <span aria-hidden="true">☰</span>
           </button>
+          {/* A page can put a back button here (portal); on phones it replaces the Menu button. */}
+          <span className="topbar-back" id="topbar-back" />
           <p className="topbar-org">{brandName}</p>
           <div className="topbar-account">
             <span className="topbar-user">{userName}</span>
