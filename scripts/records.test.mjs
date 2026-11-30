@@ -7,6 +7,8 @@ import {
   createPaneClient,
   CrudValidationError,
   recordFieldValue,
+  pageRange,
+  pageWindow,
   recordFormBody,
 } from '../packages/latte-core/dist/index.js'
 import { resolveProductRoute } from '../src/product/runtime.mjs'
@@ -64,6 +66,40 @@ assert.deepEqual(recordFormBody([field('json', 'array')], { f: '["a"]' }).body, 
 assert.equal(recordFormBody([field('json', 'array')], { f: '{}' }).errors.f, 'Enter a JSON array.')
 assert.equal(recordFormBody([field('json', 'json')], { f: '{' }).errors.f, 'Enter valid JSON.')
 assert.ok(['array', 'json'].includes(view.fields.find((item) => item.name === 'tags').wire))
+
+// Status columns are chips: by the field's widget, or a field named `status` without one (Latte#98).
+const chipOf = (fields) => buildRecordView({ ...map, ui: null, fields }).columns.map((column) => column.chip)
+const base = map.fields[1]
+assert.deepEqual(chipOf([{ ...base, name: 'status' }, { ...base, name: 'name' }]), [true, false])
+assert.deepEqual(chipOf([{ ...base, name: 'state', ui: { widget: 'chip' } }, { ...base, name: 'status', ui: { widget: 'text' } }]), [true, false])
+
+// Numbered pages: first, last, the current page and its neighbours, a gap where pages are left out.
+assert.deepEqual(pageWindow(1, 1), [1])
+assert.deepEqual(pageWindow(1, 4), [1, 2, 3, 4])
+assert.deepEqual(pageWindow(1, 9), [1, 2, 'gap', 9])
+assert.deepEqual(pageWindow(5, 9), [1, 'gap', 4, 5, 6, 'gap', 9])
+assert.deepEqual(pageWindow(9, 9), [1, 'gap', 8, 9])
+assert.deepEqual(pageWindow(3, 9), [1, 2, 3, 4, 'gap', 9])
+assert.deepEqual(pageWindow(99, 3), [1, 2, 3])
+assert.deepEqual(pageRange(1, 25, 25, 42), { from: 1, to: 25 })
+assert.deepEqual(pageRange(2, 25, 17, 42), { from: 26, to: 42 })
+assert.deepEqual(pageRange(2, 25, 25, null), { from: 26, to: 50 })
+assert.deepEqual(pageRange(1, 25, 0, 0), { from: 0, to: 0 })
+
+// The list: numbered pages with Previous and Next, row opens the record, designed states.
+const list = readFileSync('src/product/records/RecordList.tsx', 'utf8')
+assert.match(list, /pageWindow\(page, pages\)/)
+assert.match(list, /aria-current=\{item === page \? 'page' : undefined\}/)
+assert.match(list, />Previous<\/button>/)
+assert.match(list, />Next<\/button>/)
+assert.match(list, /onClick=\{open\}/)
+assert.match(list, />Open<\/button>/)
+assert.match(list, /record-skeleton/)
+assert.match(list, /Could not load \{noun\}\. Try again\./)
+assert.match(list, /No \{noun\} yet/)
+assert.doesNotMatch(list, /Load more/)
+const css = readFileSync('src/App.css', 'utf8')
+assert.match(css, /@media \(max-width: 720px\) \{\s+\.record-optional/)
 
 // The records route needs the records function and takes the source and table from the path.
 const routes = [{ id: 'records', path: '/records/:source/:table', function: 'records' }]
