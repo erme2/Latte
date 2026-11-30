@@ -94,6 +94,8 @@ assert.match(list, />Previous<\/button>/)
 assert.match(list, />Next<\/button>/)
 assert.match(list, /onClick=\{open\}/)
 assert.match(list, />Open<\/button>/)
+// Phones hide the Open column, so the first cell must be a button for keyboard users.
+assert.match(list, /className="record-link"/)
 assert.match(list, /record-skeleton/)
 assert.match(list, /Could not load \{noun\}\. Try again\./)
 assert.match(list, /No \{noun\} yet/)

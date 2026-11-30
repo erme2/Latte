@@ -128,9 +128,13 @@ export function RecordList({ view, table, context, onOpen }: {
                       {view.columns.map((column, position) => {
                         const text = cell(row[column.name])
                         const className = column.chip ? undefined : position === 0 ? 'record-first' : 'record-optional'
+                        const content = column.chip && text !== '' ? <span className="chip" data-value={text.toLowerCase()}>{text}</span> : text
                         return (
                           <td key={column.name} className={className}>
-                            {column.chip && text !== '' ? <span className="chip" data-value={text.toLowerCase()}>{text}</span> : text}
+                            {/* The first cell is the keyboard route into a record: the Open button sits in a column hidden on phones. */}
+                            {open && position === 0
+                              ? <button className="record-link" type="button" onClick={(event) => { event.stopPropagation(); open() }}>{content}</button>
+                              : content}
                           </td>
                         )
                       })}
