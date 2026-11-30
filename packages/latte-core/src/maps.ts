@@ -388,6 +388,8 @@ export type RecordFormField = {
   /** For a `json` input: Pane's `array` type takes a native array, its `json` type a JSON string. */
   wire: 'array' | 'json' | null
   readOnly: boolean
+  /** The form section the field belongs to (its `label` in the table's `ui.groups`); null when ungrouped. */
+  group: string | null
 }
 
 export type RecordView = {
@@ -449,17 +451,44 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
       return { name: field.name, label: label(field), sortable: field.sortable, chip }
     }),
     sort: sortField ? { name: sortField.name, order: rawSort.startsWith('-') ? 'desc' : 'asc' } : null,
-    fields: visible
-      .filter((field) => !field.computed)
-      .map((field) => ({
-        name: field.name,
-        label: label(field),
-        help: typeof field.ui?.help === 'string' ? field.ui.help : null,
-        input: input(field),
-        wire: field.type === 'array' ? 'array' : field.type === 'json' ? 'json' : null,
-        readOnly: field.primary,
-      })),
+    fields: orderByGroups(
+      visible
+        .filter((field) => !field.computed)
+        .map((field) => ({
+          name: field.name,
+          label: label(field),
+          help: typeof field.ui?.help === 'string' ? field.ui.help : null,
+          input: input(field),
+          wire: (field.type === 'array' ? 'array' : field.type === 'json' ? 'json' : null) as RecordFormField['wire'],
+          readOnly: field.primary,
+          group: null as string | null,
+        })),
+      table.ui?.groups,
+    ),
   }
+}
+
+/**
+ * Applies the table's `ui.groups` (an ordered list of `{label, fields}`): ungrouped fields come
+ * first in map order, then each group's fields in the group's order. A field listed twice stays in
+ * its first group; names that are not form fields are ignored.
+ */
+function orderByGroups(fields: RecordFormField[], groups: unknown): RecordFormField[] {
+  if (!Array.isArray(groups)) return fields
+  const byName = new Map(fields.map((field) => [field.name, field]))
+  const placed = new Set<string>()
+  const grouped: RecordFormField[] = []
+  for (const group of groups as { label?: unknown; fields?: unknown }[]) {
+    const title = typeof group?.label === 'string' ? group.label.trim() : ''
+    if (title === '' || !Array.isArray(group.fields)) continue
+    for (const name of group.fields) {
+      const field = typeof name === 'string' ? byName.get(name) : undefined
+      if (!field || placed.has(field.name)) continue
+      placed.add(field.name)
+      grouped.push({ ...field, group: title })
+    }
+  }
+  return [...fields.filter((field) => !placed.has(field.name)), ...grouped]
 }
 
 // Pane serialises a date as `{date: 'YYYY-MM-DD HH:MM:SS.ffffff', timezone_type, timezone}`.
