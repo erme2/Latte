@@ -14,7 +14,7 @@ export type CrudPagination = { page: number; limit: number; total: number | null
 
 export type CrudList = { rows: CrudRow[]; pagination: CrudPagination }
 
-export type CrudListQuery = { page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc' }
+export type CrudListQuery = { page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc'; q?: string }
 
 export type CrudFieldError = { field: string; message: string }
 
@@ -63,10 +63,15 @@ export function createCrudService(pane: AxiosInstance, config: LatteRuntimeConfi
         throw new Error('Records are addressed by stable map names.')
       }
 
+      // An empty or blank search is no search; Pane limits `q` to 200 characters.
+      const { q, ...rest } = query
+      const search = q?.trim().slice(0, 200)
+      const params = search ? { ...rest, q: search } : rest
+
       const response = await pane
         .get<{ data?: unknown; pagination?: { page?: unknown; limit?: unknown; total?: unknown } }>(
           `/crud/${subject}`,
-          { baseURL: root, params: query },
+          { baseURL: root, params },
         )
         .catch(rejectPaneAccessFailure)
 

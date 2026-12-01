@@ -836,6 +836,12 @@
 .record-page { display: grid; gap: 16px; }
 .record-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .record-toolbar h2 { margin: 0; }
+.record-search { display: grid; gap: 4px; max-width: 420px; }
+.record-search label { color: var(--color-text-muted); font-size: 13px; font-weight: 600; }
+.record-search-field { display: flex; gap: 8px; }
+.record-search input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: inherit; background: var(--color-surface); font: inherit; }
+.record-search input::-webkit-search-cancel-button { display: none; }
+.record-search input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .record-table { overflow-x: auto; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
 .record-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .record-table th, .record-table td { padding: 14px 20px; text-align: left; overflow-wrap: anywhere; border-bottom: 1px solid var(--color-border); }
