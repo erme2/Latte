@@ -8,6 +8,8 @@ type Props = ProductPageProps<ProductServices>
 export type RecordMode = { type: 'list' } | { type: 'form'; key: string | null; row: CrudRow | null }
 
 export const pageSize = 25
+export const searchDelay = 400
+export const searchMaxLength = 200
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return ''
@@ -24,6 +26,8 @@ export function RecordList({ view, table, context, onOpen }: {
   const { crud } = context.services
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState(view.sort)
+  const [draft, setDraft] = useState('')
+  const [query, setQuery] = useState('')
   const [data, setData] = useState<
     { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: CrudRow[]; pagination: CrudPagination }
   >({ status: 'loading' })
@@ -31,14 +35,28 @@ export function RecordList({ view, table, context, onOpen }: {
   const [notice, setNotice] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
 
+  // Search after a short pause in typing; a new query restarts from the first page.
+  useEffect(() => {
+    const next = draft.trim()
+    if (next === query) return
+    const timer = setTimeout(() => { setPage(1); setQuery(next) }, searchDelay)
+    return () => clearTimeout(timer)
+  }, [draft, query])
+
+  const search = (value: string) => {
+    const next = value.trim()
+    setDraft(value)
+    if (next !== query) { setNotice(null); setConfirming(null); setPage(1); setQuery(next) }
+  }
+
   useEffect(() => {
     let current = true
     setData({ status: 'loading' })
-    crud.list(table, { page, limit: pageSize, ...(sort ? { sort: sort.name, order: sort.order } : {}) })
+    crud.list(table, { page, limit: pageSize, ...(query ? { q: query } : {}), ...(sort ? { sort: sort.name, order: sort.order } : {}) })
       .then(({ rows, pagination }) => { if (current) setData({ status: 'ready', rows, pagination }) })
       .catch(() => { if (current) setData({ status: 'error' }) })
     return () => { current = false }
-  }, [crud, table, page, sort, reload])
+  }, [crud, table, page, sort, query, reload])
 
   const keyOf = (row: CrudRow) => (view.primaryKey === null ? null : String(row[view.primaryKey] ?? ''))
 
@@ -70,6 +88,22 @@ export function RecordList({ view, table, context, onOpen }: {
         <h2>{view.title}</h2>
         <button className="button" type="button" onClick={newRecord}>New record</button>
       </div>
+      <form className="record-search" role="search" onSubmit={(event) => { event.preventDefault(); search(draft) }}>
+        <label htmlFor="record-search-input">Search {noun}</label>
+        <div className="record-search-field">
+          <input
+            id="record-search-input"
+            type="search"
+            value={draft}
+            maxLength={searchMaxLength}
+            autoComplete="off"
+            placeholder={`Search ${noun}`}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Escape' && draft !== '') { event.preventDefault(); search('') } }}
+          />
+          {draft !== '' ? <button className="button secondary" type="button" onClick={() => { search(''); document.getElementById('record-search-input')?.focus() }}>Clear search</button> : null}
+        </div>
+      </form>
       {notice ? <p role="status">{notice}</p> : null}
       {data.status === 'loading' ? (
         <div className="record-skeleton" role="status" aria-label="Loading records">
@@ -82,7 +116,13 @@ export function RecordList({ view, table, context, onOpen }: {
           <button className="button secondary" type="button" onClick={() => setReload((count) => count + 1)}>Try again</button>
         </div>
       ) : null}
-      {data.status === 'ready' && rows.length === 0 && page === 1 ? (
+      {data.status === 'ready' && rows.length === 0 && page === 1 && query !== '' ? (
+        <div className="record-state" role="status">
+          <h3>No records match your search.</h3>
+          <button className="button secondary" type="button" onClick={() => search('')}>Clear search</button>
+        </div>
+      ) : null}
+      {data.status === 'ready' && rows.length === 0 && page === 1 && query === '' ? (
         <div className="record-state">
           <h3>No {noun} yet</h3>
           <p>Add your first record to get started.</p>

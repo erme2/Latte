@@ -100,6 +100,13 @@ assert.match(list, /record-skeleton/)
 assert.match(list, /Could not load \{noun\}\. Try again\./)
 assert.match(list, /No \{noun\} yet/)
 assert.doesNotMatch(list, /Load more/)
+// The search row (Latte#99): labelled field, clear button, pause or submit, paging restarts, empty state.
+assert.match(list, /<label htmlFor="record-search-input">/)
+assert.match(list, /role="search"/)
+assert.match(list, /Clear search/)
+assert.match(list, /No records match your search\./)
+assert.match(list, /setPage\(1\); setQuery\(next\)/)
+assert.match(list, /event\.key === 'Escape'/)
 const css = readFileSync('src/App.css', 'utf8')
 assert.match(css, /@media \(max-width: 720px\) \{\s+\.record-optional/)
 
@@ -145,7 +152,7 @@ const pane = createPaneClient(config)
 const calls = []
 let reply = null
 pane.defaults.adapter = async (request) => {
-  calls.push({ method: request.method, url: request.url, baseURL: request.baseURL, data: request.data })
+  calls.push({ params: request.params, method: request.method, url: request.url, baseURL: request.baseURL, data: request.data })
   const response = { headers: {}, config: request, statusText: '', ...reply }
   const accepted = request.validateStatus ?? ((status) => status >= 200 && status < 300)
   if (!accepted(response.status)) {
@@ -172,6 +179,16 @@ reply = { status: 204, data: '' }
 await crud.remove('products', 8)
 assert.equal(calls[3].method, 'delete')
 assert.equal(calls[3].url, '/crud/products/8')
+
+// The search term goes to Pane as `q`; blank means no search, and it is cut to 200 characters.
+reply = { status: 200, data: { status: 'OK', data: [], pagination: { page: 1, limit: 25, total: 0 } } }
+const searchFrom = calls.length
+await crud.list('products', { page: 2, q: '  tea  ' })
+await crud.list('products', { page: 1, q: '   ' })
+await crud.list('products', { q: 'x'.repeat(300) })
+assert.deepEqual(calls[searchFrom].params, { page: 2, q: 'tea' })
+assert.deepEqual(calls[searchFrom + 1].params, { page: 1 })
+assert.equal(calls[searchFrom + 2].params.q.length, 200)
 
 reply = { status: 404, data: { status: 'Not Found', data: [] } }
 assert.equal(await crud.get('products', 99), null)
