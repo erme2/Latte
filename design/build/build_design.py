@@ -306,12 +306,20 @@ def chip(parent, label, active=False):
 
 
 def filters(parent, compact=False):
+    if compact:
+        # Phone: search takes the full width, the filter chips sit on a second row inside the 16px gutters.
+        bar = F(parent, "Filters", layout="vertical", gap=8, sH="fill")
+        search_box(bar)
+        chips = F(bar, "Filter chips", layout="horizontal", gap=8, crossAlign="center", sH="fill")
+        chip(chips, "Status: Active", active=True)
+        chip(chips, "Plan")
+        chip(chips, "Updated")
+        return
     bar = F(parent, "Filters", layout="horizontal", gap=8, crossAlign="center", sH="fill")
-    search_box(bar, w=None if compact else 320)
-    if not compact:
-        chip(bar, "Status: Active", active=True)
-        chip(bar, "Plan")
-        chip(bar, "Updated")
+    search_box(bar, w=320)
+    chip(bar, "Status: Active", active=True)
+    chip(bar, "Plan")
+    chip(bar, "Updated")
 
 
 def customer_table(parent, compact=False):
