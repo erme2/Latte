@@ -41,8 +41,24 @@ The design source is **`latte-cpanel.figcraft`**, made with [FigCraft](https://g
 
 | Page | Contents |
 | --- | --- |
-| **Desktop** (1440×900) | Customers list, edit form and states (empty, loading, error), each in light (left) and dark (right) |
-| **Mobile** (390×844) | Customers list and edit form, light and dark |
+| **Desktop** (1440×900) | Dashboard, customers list, edit form, states (empty, loading, error) and rejected save, each in light (left) and dark (right) |
+| **Mobile** (390×844) | Dashboard, customers list, edit form, states and rejected save, light and dark |
+
+## Design system (v2, Focused direction)
+
+Latte screens are generated from Pane maps (erme2/Latte#101), so these screens are worked examples of the building blocks a generated screen is made of. The customers list and edit form stand in for any record list and form. The renderer follows these blocks and the theme tokens above.
+
+| Building block | Where it is shown | Tokens |
+| --- | --- | --- |
+| Shell and menu (sidebar with grouped items, top bar, phone top bar with menu or back button) | every screen | `--color-surface`, `--color-border`, `--color-accent`, `--color-text-muted` |
+| Record list / table (header, rows, status pills, pagination) | Customers | `--color-surface`, `--color-border`, `--color-success`, `--space-*`, `--radius-md` |
+| Filters (search field, filter chips, dropdowns) | Customers | `--color-border`, `--color-accent`, `--radius-sm` |
+| Record form in sections, with field widgets (text, textarea, select, checkbox, toggle) and helper text | Edit customer | `--color-text`, `--color-text-muted`, `--color-border`, `--color-accent`, `--radius-sm` |
+| Dashboard tiles and a short recent-records list | Dashboard | `--color-surface`, `--color-text`, `--color-success`, `--color-danger` |
+| Empty, loading and error states | States | `--color-text-muted`, `--color-danger` |
+| Rejected save (banner plus inline field error) | Rejected save | `--color-danger` |
+
+Phone screens keep a 16px gutter and never scroll horizontally.
 
 The logo is the Latte wordmark (erme2/Latte#63). `design/logo/latte-logo.svg` is the light version, copied from `design/logo/wordmark/`, and the shell uses it: the sidebar on desktop, and the top bar on phone. The letters use the navy text colour, and the cut-outs use the surface colour. The list has pagination controls, and the phone screens have a menu button (list) or back button (edit form).
 
@@ -61,7 +77,7 @@ figcraft-cli export design/latte-cpanel.figcraft -o design/previews/ --page Mobi
 
 - [x] Design file `design/latte-cpanel.figcraft`: shell, list, form and states in light and dark, plus phone width
 - [x] Token values for both themes, matching the table above
-- [x] PNG previews in `design/previews/` (Desktop and Mobile, exported with figcraft-cli 0.18.0)
+- [x] PNG previews in `design/previews/` (Desktop and Mobile, exported with figcraft-cli 0.18.0), regenerated for the v2 design system
 - [ ] Review and approval of the designs before frontend work starts
 
 ## Out of scope
