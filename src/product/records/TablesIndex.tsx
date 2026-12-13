@@ -26,9 +26,9 @@ export function TablesIndex({ context }: Props) {
         const rows = buildTablesIndex(document.data.attributes.tables)
         setLoad({ status: 'ready', rows })
         for (const row of rows) {
-          // One row is enough for a count: Pane sends the total with the page.
-          crud.list(row.table, { limit: 1 })
-            .then(({ pagination }) => { if (current) setCounts((previous) => ({ ...previous, [rowKey(row)]: pagination.total })) })
+          // count=only: Pane sends the total and no rows, so no record content is fetched for this page.
+          crud.total(row.table)
+            .then((total) => { if (current) setCounts((previous) => ({ ...previous, [rowKey(row)]: total })) })
             .catch(() => { if (current) setCounts((previous) => ({ ...previous, [rowKey(row)]: null })) })
         }
       })
