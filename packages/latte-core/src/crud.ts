@@ -86,6 +86,16 @@ export function createCrudService(pane: AxiosInstance, config: LatteRuntimeConfi
       }
     },
 
+    // The number of rows only (`count=only`): Pane sends `pagination.total` and no rows, so no record content
+    // reaches the browser. Null when Pane gives no usable total.
+    async total(subject: string): Promise<number | null> {
+      if (!isMapName(subject)) throw new Error('Records are addressed by stable map names.')
+      const response = await pane
+        .get<{ pagination?: { total?: unknown } }>(`/crud/${subject}`, { baseURL: root, params: { count: 'only' } })
+        .catch(rejectPaneAccessFailure)
+      return count(response.data.pagination?.total)
+    },
+
     // One row, or null when Pane has no row with that key.
     async get(subject: string, key: string | number): Promise<CrudRow | null> {
       const response = await pane

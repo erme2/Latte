@@ -78,5 +78,12 @@ await assert.rejects(() => crud.list('../users'), /stable map names/)
 await assert.rejects(() => crud.list('lists', { sort: 'a b' }), /stable map names/)
 assert.equal(calls.length, 1)
 
+// A total alone asks Pane for count=only, so no row content is transferred (Latte#116 review).
+assert.equal(await crud.total('lists'), 12)
+assert.equal(calls[1].url, '/crud/lists')
+assert.deepEqual(calls[1].params, { count: 'only' })
+await assert.rejects(() => crud.total('../users'), /stable map names/)
+calls.length = 1
+
 failWith = 403
 await assert.rejects(() => crud.list('lists'), (error) => paneErrorCode(error) !== undefined || error instanceof Error)

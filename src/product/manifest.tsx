@@ -3,6 +3,7 @@ import { Members } from './members/Members'
 import { Settings } from './settings/Settings'
 import { Dashboard } from './dashboard/Dashboard'
 import { Records } from './records/Records'
+import { TablesIndex } from './records/TablesIndex'
 import { MapEditor, MapsList } from './maps/MapsEditor'
 import { Connection, Forbidden, NotFound } from './pages'
 import { createServices, type ProductServices } from './services'
@@ -21,6 +22,12 @@ export const product = defineLatteProduct<ProductServices>({
       path: '/dashboard',
       component: Dashboard,
       function: 'dashboard',
+    },
+    {
+      id: 'records-index',
+      path: '/records',
+      component: TablesIndex,
+      function: 'records',
     },
     {
       id: 'records',

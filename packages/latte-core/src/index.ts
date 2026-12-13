@@ -121,3 +121,5 @@ export {
   parseLatteRelease,
 } from './release.js'
 export type { LatteRelease } from './release.js'
+export { buildTablesIndex, filterTablesIndex } from './tables.js'
+export type { TablesIndexRow } from './tables.js'
