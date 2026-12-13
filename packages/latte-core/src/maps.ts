@@ -467,12 +467,20 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
     }
   }
 
+  // Pane binds filter values as-is, so a boolean field filters on its stored 1/0, never on 'true'/'false'.
+  const wireValue = (field: MapField, value: unknown): string => {
+    if (field.type !== 'boolean') return String(value)
+    if (value === true || value === 1 || value === '1' || value === 'true') return '1'
+    if (value === false || value === 0 || value === '0' || value === 'false') return '0'
+    return String(value)
+  }
+
   const filters = (Array.isArray(table.ui?.list?.filters) ? table.ui.list.filters : []).flatMap((name): RecordFilter[] => {
     const field = typeof name === 'string' ? byName.get(name) : undefined
     if (!field) return []
     const configured = Array.isArray(field.ui?.options)
       ? field.ui.options.flatMap((option) => (option && ['string', 'number', 'boolean'].includes(typeof option.value)
-        ? [{ value: String(option.value), label: typeof option.label === 'string' && option.label.trim() !== '' ? option.label.trim() : String(option.value) }]
+        ? [{ value: wireValue(field, option.value), label: typeof option.label === 'string' && option.label.trim() !== '' ? option.label.trim() : String(option.value) }]
         : []))
       : []
     const options = configured.length > 0 ? configured : field.type === 'boolean' ? [{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }] : []

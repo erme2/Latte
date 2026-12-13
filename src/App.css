@@ -875,6 +875,16 @@
   .record-optional, .record-showing, .record-pages { display: none; }
   .record-page-of { display: block; }
   .record-table th, .record-table td { padding: 14px 12px; }
+  /* Phone cards: first value over the second column, status on the right, chevron at the end. */
+  .record-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .record-table table, .record-table tbody { display: block; }
+  .record-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; align-items: center; column-gap: 8px; padding: 12px; border-bottom: 1px solid var(--color-border); }
+  .record-table tbody tr:last-child { border-bottom: 0; }
+  .record-table tr td { display: block; padding: 2px 0; border-bottom: 0; }
+  .record-table td.record-first { grid-column: 1; grid-row: 1; }
+  .record-table td.record-second { grid-column: 1; grid-row: 2; color: var(--color-text-muted); font-size: 13px; }
+  .record-table td.record-status { grid-column: 2; grid-row: 1 / span 2; }
+  .record-table tbody tr.record-row::after { content: '›'; grid-column: 3; grid-row: 1 / span 2; color: var(--color-text-muted); font-size: 20px; }
 }
 .record-form { display: grid; gap: 14px; max-width: 560px; }
 .record-form h3 { margin: 0; }

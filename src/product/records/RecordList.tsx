@@ -60,6 +60,7 @@ export function RecordList({ view, table, context, onOpen }: {
     return () => { current = false }
   }, [crud, table, page, pageSize, sort, query, filter, reload])
 
+  const secondIndex = view.columns.findIndex((column, index) => index > 0 && !column.chip)
   const keyOf = (row: CrudRow) => (view.primaryKey === null ? null : String(row[view.primaryKey] ?? ''))
 
   async function remove(key: string) {
@@ -92,8 +93,8 @@ export function RecordList({ view, table, context, onOpen }: {
         <button className="button" type="button" onClick={newRecord}>New record</button>
       </div>
       <div className="record-filters">
-        {view.filters.map((item) => (
-          <label key={item.name} className="record-filter">
+        {view.filters.map((item, filterIndex) => (
+          <label key={item.name} className={filterIndex === 0 ? 'record-filter' : 'record-filter record-optional'}>
             <span className="visually-hidden">Filter by {item.label}</span>
             <select
               value={filter[item.name] ?? ''}
@@ -171,7 +172,7 @@ export function RecordList({ view, table, context, onOpen }: {
                     <th
                       key={column.name}
                       scope="col"
-                      className={column.chip || index === 0 ? undefined : 'record-optional'}
+                      className={column.chip ? 'record-status' : index === 0 ? undefined : index === secondIndex ? 'record-second' : 'record-optional'}
                       aria-sort={sort?.name === column.name ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined}
                     >
                       {column.sortable ? (
@@ -193,7 +194,7 @@ export function RecordList({ view, table, context, onOpen }: {
                     <tr key={key ?? index} className={open ? 'record-row' : undefined} onClick={open}>
                       {view.columns.map((column, position) => {
                         const text = cell(row[column.name])
-                        const className = column.chip ? undefined : position === 0 ? 'record-first' : 'record-optional'
+                        const className = column.chip ? 'record-status' : position === 0 ? 'record-first' : position === secondIndex ? 'record-second' : 'record-optional'
                         const content = column.chip && text !== ''
                           ? <span className="chip" data-value={text.toLowerCase()} data-tone={recordTone(column.tones, row[column.name])}>{text}</span>
                           : column.avatar && text !== ''

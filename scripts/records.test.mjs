@@ -128,6 +128,13 @@ assert.equal(view.pageSize, 25)
 assert.deepEqual(designed.filters.map((item) => item.name), ['available', 'price'])
 assert.deepEqual(designed.filters[0].options, [{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }])
 assert.deepEqual(designed.filters[1].options, [{ value: '1', label: 'One' }, { value: 'x', label: 'x' }])
+// Configured boolean options go on the wire as 1/0, labels kept.
+const boolOptions = buildRecordView({
+  ...map,
+  ui: { ...map.ui, list: { filters: ['available'] } },
+  fields: map.fields.map((item) => item.name === 'available' ? { ...item, ui: { ...item.ui, options: [{ value: true, label: 'Open' }, { value: false, label: 'Shut' }] } } : item),
+})
+assert.deepEqual(boolOptions.filters[0].options, [{ value: '1', label: 'Open' }, { value: '0', label: 'Shut' }])
 assert.equal(designed.columns[0].avatar, true)
 assert.equal(designed.columns[1].avatar, false)
 assert.deepEqual(designed.columns[1].tones, { 1: 'success', Late: 'danger' })
@@ -143,6 +150,9 @@ assert.match(list, /sort-icon/)
 assert.match(list, /data-tone=/)
 const css = readFileSync('src/App.css', 'utf8')
 assert.match(css, /@media \(max-width: 720px\) \{\s+\.record-optional/)
+assert.match(css, /td\.record-second \{ grid-column: 1; grid-row: 2/)
+assert.match(css, /tr\.record-row::after \{ content: '›'/)
+assert.match(list, /record-second/)
 
 // The edit form (Latte#100): sections from the map's groups, Save and Cancel, confirm on unsaved changes, back button on phones.
 const names = map.fields.map((item) => item.name)
