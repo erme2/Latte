@@ -84,3 +84,23 @@ figcraft-cli export design/latte-cpanel.figcraft -o design/previews/ --page Mobi
 
 - The Latte product screens and their data, which come from the product extension.
 - Code. The frontend follows these designs in a later ticket.
+
+## Records design (tables index, record list, record form)
+
+Tracks erme2/Latte#109. **`latte-records.figcraft`** is the map-driven record screens, in the same v2 design system and Theme variables. Every part is generated from the Pane maps: the menu from the maps menu, the tables index from the table maps, and each list and form from one table's map and its `ui` part. Customers stands in for any mapped table.
+
+| Page | Contents |
+| --- | --- |
+| **Desktop** (1440 wide) | All tables (every table map the caller can see, with source, record count and map version), Customers record list (columns, sort, filter dropdowns, search, status pills, avatar, row actions, select boxes, full pagination), Edit customer (a vertical section with fields in a grid and a horizontal label-left section, inline error, read-only field, Save / Cancel / Delete), light and dark |
+| **Mobile** (390 wide) | The same three screens, light and dark |
+| **Map to UI** | Which map key drives each part, marked **Existing** (in Pane's `docs/map-ui.md` and drawn by Latte today), **Latte** (Pane already serves it, only the renderer changes) or **New key** (Pane's contract and Latte both change) |
+
+Delivery: Pane#269 (new `ui` keys), Latte#110 (All tables), Latte#111 (record list), Latte#112 (record form), Latte#113 (bulk delete), Latte#114 (maps editor). `docs/architecture.md` ("Records design") has the same split.
+
+```bash
+python3 design/build/build_records.py > records.jsonl
+figcraft-cli run records.jsonl --out design/latte-records.figcraft
+figcraft-cli export design/latte-records.figcraft -o design/previews/records/ --page Desktop
+figcraft-cli export design/latte-records.figcraft -o design/previews/records/ --page Mobile
+figcraft-cli export design/latte-records.figcraft -o design/previews/records/ --page "Map to UI"
+```
