@@ -17,6 +17,7 @@
   --color-danger: #b42318;
   --color-danger-soft: #fff4f2;
   --color-success: #067647;
+  --color-warning: #b54708;
   --color-code-bg: #eef3f8;
   --color-overlay: rgba(20, 57, 92, 0.4);
   --shadow-card: 0 16px 40px rgba(20, 57, 92, 0.08);
@@ -53,6 +54,7 @@
   --color-danger: #f97066;
   --color-danger-soft: #3a1c1a;
   --color-success: #47cd89;
+  --color-warning: #fdb022;
   --color-code-bg: #1e3042;
   --color-overlay: rgba(0, 0, 0, 0.6);
   --shadow-card: 0 16px 40px rgba(0, 0, 0, 0.35);

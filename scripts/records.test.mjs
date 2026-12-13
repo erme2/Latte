@@ -10,6 +10,8 @@ import {
   pageRange,
   pageWindow,
   recordFormBody,
+  recordInitials,
+  recordTone,
 } from '../packages/latte-core/dist/index.js'
 import { resolveProductRoute } from '../src/product/runtime.mjs'
 
@@ -93,8 +95,9 @@ assert.match(list, /aria-current=\{item === page \? 'page' : undefined\}/)
 assert.match(list, />Previous<\/button>/)
 assert.match(list, />Next<\/button>/)
 assert.match(list, /onClick=\{open\}/)
-assert.match(list, />Open<\/button>/)
-// Phones hide the Open column, so the first cell must be a button for keyboard users.
+assert.match(list, />Edit<\/button>/)
+assert.match(list, />More<\/button>/)
+// Phones hide the actions column, so the first cell must be a button for keyboard users.
 assert.match(list, /className="record-link"/)
 assert.match(list, /record-skeleton/)
 assert.match(list, /Could not load \{noun\}\. Try again\./)
@@ -107,6 +110,37 @@ assert.match(list, /Clear search/)
 assert.match(list, /No records match your search\./)
 assert.match(list, /setPage\(1\); setQuery\(next\)/)
 assert.match(list, /event\.key === 'Escape'/)
+
+// The records design (Latte#111): filters, page size, status tones, avatar, full pagination.
+const designed = buildRecordView({
+  ...map,
+  ui: { ...map.ui, list: { columns: ['name', 'price'], filters: ['available', 'price', 'missing', 'name'], page_size: 10 } },
+  fields: map.fields.map((item) => item.name === 'name'
+    ? { ...item, ui: { ...item.ui, widget: 'avatar' } }
+    : item.name === 'price'
+      ? { ...item, ui: { ...item.ui, widget: 'status', tones: { '1': 'success', '2': 'bogus', Late: 'danger' }, options: [{ value: 1, label: 'One' }, { value: 'x' }] } }
+      : item),
+})
+assert.equal(designed.pageSize, 10)
+assert.equal(buildRecordView({ ...map, ui: { ...map.ui, list: { page_size: 500 } } }).pageSize, 25)
+assert.equal(view.pageSize, 25)
+// Booleans offer Yes / No, a field with options offers them, a field without either and unknown names offer nothing.
+assert.deepEqual(designed.filters.map((item) => item.name), ['available', 'price'])
+assert.deepEqual(designed.filters[0].options, [{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }])
+assert.deepEqual(designed.filters[1].options, [{ value: '1', label: 'One' }, { value: 'x', label: 'x' }])
+assert.equal(designed.columns[0].avatar, true)
+assert.equal(designed.columns[1].avatar, false)
+assert.deepEqual(designed.columns[1].tones, { 1: 'success', Late: 'danger' })
+assert.equal(recordTone(designed.columns[1].tones, 1), 'success')
+assert.equal(recordTone(designed.columns[1].tones, 'other'), 'neutral')
+assert.equal(recordInitials('Ada Lovelace King'), 'AL')
+assert.equal(recordInitials('  tea '), 'T')
+assert.equal(recordInitials(null), '')
+assert.match(list, />First<\/button>/)
+assert.match(list, />Last<\/button>/)
+assert.match(list, /entries/)
+assert.match(list, /sort-icon/)
+assert.match(list, /data-tone=/)
 const css = readFileSync('src/App.css', 'utf8')
 assert.match(css, /@media \(max-width: 720px\) \{\s+\.record-optional/)
 
@@ -189,6 +223,11 @@ await crud.list('products', { q: 'x'.repeat(300) })
 assert.deepEqual(calls[searchFrom].params, { page: 2, q: 'tea' })
 assert.deepEqual(calls[searchFrom + 1].params, { page: 1 })
 assert.equal(calls[searchFrom + 2].params.q.length, 200)
+
+// Filters go as filter[field]=value; blank values and unmapped names are dropped.
+const filterFrom = calls.length
+await crud.list('products', { page: 1, limit: 10, filter: { available: '1', status: '', 'Bad-Name': 'x' } })
+assert.deepEqual(calls[filterFrom].params, { page: 1, limit: 10, 'filter[available]': '1' })
 
 reply = { status: 404, data: { status: 'Not Found', data: [] } }
 assert.equal(await crud.get('products', 99), null)
