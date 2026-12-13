@@ -76,14 +76,17 @@ names. Hiding is a usability boundary: Pane still decides what each caller may
 read and write. `scripts/fixtures/maps-install-*.json` holds two installs used
 by the tests.
 
-### Record views (not built yet)
+### Record views
 
-The record list and edit views are not on `main`. The manifest's `recordMenu` is
-the fixed menu for them: entries open `/records/{source}/{table}` while
-`records` is on, and the menu stays empty until the views exist. Latte#80
-builds list, create, edit and delete on Pane's Story/Action/Mapper CRUD route
-(`/crud/{subject}`), and Latte#81 draws the views from each table map's `ui`
-part. Pane still validates every write and decides who may change what.
+The record list and edit views are on `main` (Latte#80, Latte#81): `/records/{source}/{table}` lists, creates,
+edits and deletes rows through Pane's Story/Action/Mapper CRUD route (`/crud/{subject}`), drawn from each table
+map's `ui` part. Pane still validates every write and decides who may change what. The manifest's `recordMenu`
+stays empty: table entries come from the maps menu.
+
+Target, designed in `design/latte-records.figcraft` (Latte#109): an **All tables** index at `/records`, a route
+tagged with the `records` function, so a maps menu item with the function target `records` opens it with no Pane
+change (Latte#110); the record list and form redrawn to that design (Latte#111, Latte#112) from the map `ui` keys,
+including the new ones in Pane#269. The design's **Map to UI** page lists which key drives each part.
 
 Route patterns use named whole-segment parameters such as
 `/connections/:connectionId`. Page context receives decoded values in

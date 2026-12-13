@@ -210,6 +210,26 @@ maps means no route). The menu entries come from the maps (`buildMapsShell`); th
 - Table creation and field changes are not here: migrations and Pane's maps are the source of truth. A table added
   through them appears in the menu and works with no Latte code change.
 
+#### Records design (Target, Latte#109)
+
+`design/latte-records.figcraft` redraws the record screens, and its **Map to UI** page is the reference for which
+map key drives each part. Every part comes from the maps; nothing is written for one table.
+
+| Part | Comes from | Ticket |
+| --- | --- | --- |
+| Menu | The maps menu, as today; an item with the function target `records` opens the All tables index | Latte#110 |
+| All tables (`/records`) | The bootstrap `tables` (system maps left out): `ui.label`, `ui.help`, source, map version; record counts from `GET /crud/{table}?count=only` | Latte#110 |
+| List filters | `ui.list.filters`, with choices from the field's `ui.options`, sent as `filter[field]=value` | Latte#111, Pane#269 |
+| Page size, pagination | `ui.list.page_size`, `ui.list.max_page_size`, `pagination.total` | Latte#111 |
+| Status pills, avatar | Field `ui.widget` `status` (colour from `ui.tones`) and `avatar` | Latte#111, Pane#269 |
+| Row actions, bulk delete | Edit and More (Delete); select boxes for bulk delete, only when the caller may write | Latte#111, Latte#113 |
+| Form sections | `ui.groups` with a `description` and a `layout` (`vertical` or `horizontal`) | Latte#112, Pane#269 |
+| Field layout and widgets | Field `ui.width` (`full`, `half`, `third`), `select` and `radio` with `ui.options`, `toggle`; required from `nullable`; read-only primary and computed fields | Latte#112, Pane#269 |
+| Editing these keys | The maps editor | Latte#114 |
+
+Pane refuses unknown `ui` keys, so the new keys (`width`, `options`, `tones`, group `description` and `layout`) land
+in Pane's map `ui` contract (its `map-ui.md` document) and `MapUiRules` first (Pane#269).
+
 ### Dashboard (Implemented, Latte#73)
 
 The dashboard is a switchable function (`dashboard`, with `members`; a function that is off has no route
@@ -248,7 +268,8 @@ sends raw SQL, client-chosen column names outside the map, or row ownership.
 | Area | Current | Target |
 | --- | --- | --- |
 | Shell, menu and pages | Built from Pane maps (Latte#69, on `main`) | Unchanged |
-| Record screens | Generic list, create, edit and delete through `/crud` (Latte#81) | Unchanged |
+| Record screens | Generic list, create, edit and delete through `/crud` (Latte#81) | Redrawn to the records design: filters, status tones, section layouts, field widths (Latte#111, Latte#112, Pane#269) |
+| Tables index | None | All tables at `/records`, opened from the maps menu (Latte#110) |
 | Menu and views | Menu and views drawn from the maps | Unchanged |
 | Maps editor | None | Edits fields, validation and views (Latte#71) |
 | Connections | Placeholder `/connections/:connectionId` route and page | **Open**: no managed connections in the MVP; likely removed |
