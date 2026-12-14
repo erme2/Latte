@@ -404,14 +404,15 @@ function pageSizeValue(text: string): number | null | undefined {
 
 // The `ui.options` to send, or undefined (and an error) when the rows are not valid. A row left empty is dropped;
 // a row whose value was not changed keeps it as read, otherwise a number field gets a number and any other field text.
-function fieldOptions(field: MapField, item: MapFieldEdit, errors: Record<string, string>): { value: unknown; label?: string }[] | undefined {
+function fieldOptions(field: MapField, item: MapFieldEdit, errors: Record<string, string>): { value: unknown; label: string }[] | undefined {
   const key = `${item.name}.options`
   const rows = item.options.filter((row) => row.value.trim() !== '' || row.label.trim() !== '')
   if (rows.length > mapOptionsMax) { errors[key] = `Use at most ${mapOptionsMax} options.`; return undefined }
   if (rows.some((row) => row.value.trim() === '')) { errors[key] = 'Every option needs a value.'; return undefined }
+  if (rows.some((row) => row.label.trim() === '')) { errors[key] = 'Every option needs a label.'; return undefined }
   if (rows.some((row) => row.label.trim().length > mapTextMax)) { errors[key] = `A label can have at most ${mapTextMax} characters.`; return undefined }
 
-  const result: { value: unknown; label?: string }[] = []
+  const result: { value: unknown; label: string }[] = []
   // Unchanged rows are compared as Pane does, type included. A new or changed row may not repeat another row's text.
   const seen = new Set<string>()
   const changedTexts: string[] = []
@@ -425,7 +426,7 @@ function fieldOptions(field: MapField, item: MapFieldEdit, errors: Record<string
     }
     if (!unchanged) changedTexts.push(text)
     seen.add(`${typeof value}:${String(value)}`)
-    result.push({ value, ...(row.label.trim() !== '' ? { label: row.label.trim() } : {}) })
+    result.push({ value, label: row.label.trim() })
   }
   const repeated = changedTexts.some((text) => rows.filter((row) => row.value.trim() === text).length > 1)
   if (repeated || seen.size !== rows.length) { errors[key] = 'Option values must be different.'; return undefined }
