@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { hasUserRole, pageRange, pageWindow, recordInitials, recordTone, type CrudPagination, type CrudRow, type RecordView } from '@erme2/latte'
+import { pageRange, pageWindow, recordInitials, recordTone, type CrudPagination, type CrudRow, type RecordView } from '@erme2/latte'
 import type { ProductPageProps } from '../contract'
 import type { ProductServices } from '../services'
 
@@ -78,10 +78,10 @@ export function RecordList({ view, table, context, onOpen }: {
   const total = data.status === 'ready' ? data.pagination.total : null
   const pages = total !== null ? Math.max(1, Math.ceil(total / pageSize)) : null
   const filtered = Object.keys(filter).length > 0
-  // Pane lets only administrators open a table map and reports that as the `admin` role; any other
-  // caller is treated as read-only. Pane still decides every write.
-  const canWrite = hasUserRole(context.session, ['admin'])
-  const canEdit = canWrite && view.primaryKey !== null
+  const canCreate = view.writes.create
+  const canUpdate = view.writes.update && view.primaryKey !== null
+  const canDelete = view.writes.delete && view.primaryKey !== null
+  const hasActions = canUpdate || canDelete
   const noun = view.title.toLowerCase()
   const rows = data.status === 'ready' ? data.rows : []
   const range = pageRange(page, pageSize, rows.length, total)
@@ -93,7 +93,7 @@ export function RecordList({ view, table, context, onOpen }: {
     <>
       <div className="record-toolbar">
         <h2>{view.title}{total !== null ? <span className="record-total">{total}</span> : null}</h2>
-        {canWrite ? <button className="button" type="button" onClick={newRecord}>New record</button> : null}
+        {canCreate ? <button className="button" type="button" onClick={newRecord}>New record</button> : null}
       </div>
       <div className="record-filters">
         {view.filters.map((item, filterIndex) => (
@@ -155,7 +155,7 @@ export function RecordList({ view, table, context, onOpen }: {
       {data.status === 'ready' && rows.length === 0 && page === 1 && query === '' && !filtered ? (
         <div className="record-state">
           <h3>No {noun} yet</h3>
-          {canWrite ? (
+          {canCreate ? (
             <>
               <p>Add your first record to get started.</p>
               <button className="button" type="button" onClick={newRecord}>New record</button>
@@ -190,13 +190,13 @@ export function RecordList({ view, table, context, onOpen }: {
                       ) : column.label}
                     </th>
                   ))}
-                  {canEdit ? <th scope="col" className="record-optional"><span className="visually-hidden">Actions</span></th> : null}
+                  {hasActions ? <th scope="col" className="record-optional"><span className="visually-hidden">Actions</span></th> : null}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row, index) => {
                   const key = keyOf(row)
-                  const open = canEdit && key !== null ? () => onOpen({ type: 'form', key, row }) : undefined
+                  const open = canUpdate && key !== null ? () => onOpen({ type: 'form', key, row }) : undefined
                   return (
                     <tr key={key ?? index} className={open ? 'record-row' : undefined} onClick={open}>
                       {view.columns.map((column, position) => {
@@ -216,9 +216,9 @@ export function RecordList({ view, table, context, onOpen }: {
                           </td>
                         )
                       })}
-                      {canEdit ? (
+                      {hasActions ? (
                         <td className="record-optional" onClick={(event) => event.stopPropagation()}>
-                          {open && key !== null ? (
+                          {key !== null ? (
                             <div className="record-row-actions">
                               {confirming === key ? (
                                 <>
@@ -228,9 +228,9 @@ export function RecordList({ view, table, context, onOpen }: {
                                 </>
                               ) : (
                                 <>
-                                  <button className="button secondary" type="button" onClick={open}>Edit</button>
-                                  <button className="button secondary" type="button" aria-haspopup="true" aria-expanded={menu === key} onClick={() => setMenu(menu === key ? null : key)}>More</button>
-                                  {menu === key ? <button className="button secondary" type="button" onClick={() => { setNotice(null); setMenu(null); setConfirming(key) }}>Delete</button> : null}
+                                  {open ? <button className="button secondary" type="button" onClick={open}>Edit</button> : null}
+                                  {canDelete ? <button className="button secondary" type="button" aria-haspopup="true" aria-expanded={menu === key} onClick={() => setMenu(menu === key ? null : key)}>More</button> : null}
+                                  {canDelete && menu === key ? <button className="button secondary" type="button" onClick={() => { setNotice(null); setMenu(null); setConfirming(key) }}>Delete</button> : null}
                                 </>
                               )}
                             </div>

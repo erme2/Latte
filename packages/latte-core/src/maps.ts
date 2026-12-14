@@ -48,6 +48,9 @@ export type MapFieldUi = {
   [key: string]: unknown
 }
 
+// The writes Pane opens to the caller on a table (Pane#273). Pane still decides each write.
+export type MapTableWrites = { create: boolean; update: boolean; delete: boolean }
+
 export type MapTableSummary = {
   source: string
   table: string
@@ -55,6 +58,7 @@ export type MapTableSummary = {
   system: boolean
   version: number
   ui: MapTableUi | null
+  writes?: MapTableWrites
 }
 
 export type MapFieldValidation = {
@@ -416,6 +420,8 @@ export function recordInitials(value: unknown): string {
 export type RecordView = {
   title: string
   primaryKey: string | null
+  /** From the map's `writes`; all true when Pane doesn't send it, leaving Pane to refuse the write. */
+  writes: MapTableWrites
   /** `chip`: show the value as a status chip (the field's `ui.widget` is `chip`, `badge` or `status`; a field named `status` without a widget). */
   columns: { name: string; label: string; sortable: boolean; chip: boolean; avatar: boolean; tones: Record<string, RecordTone> }[]
   /** Filter dropdowns from `ui.list.filters`: choices from the field's `ui.options`, Yes / No for a boolean. */
@@ -492,6 +498,7 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
   return {
     title: table.ui?.label?.trim() || table.table,
     primaryKey: primary?.name ?? null,
+    writes: table.writes ?? { create: true, update: true, delete: true },
     filters,
     pageSize,
     columns: columnFields.map((field, index) => {

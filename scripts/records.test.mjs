@@ -6,7 +6,6 @@ import {
   createCrudService,
   createPaneClient,
   CrudValidationError,
-  hasUserRole,
   recordFieldValue,
   pageRange,
   pageWindow,
@@ -91,15 +90,22 @@ assert.deepEqual(pageRange(1, 25, 0, 0), { from: 0, to: 0 })
 
 // The list: numbered pages with Previous and Next, row opens the record, designed states.
 const list = readFileSync('src/product/records/RecordList.tsx', 'utf8')
-// New record, Edit and Delete are for writable callers only: administrators, not read-only users (Latte#111).
-const caller = (role) => ({ data: { user: { attributes: { role } } } })
-assert.equal(hasUserRole(caller('admin'), ['admin']), true)
-assert.equal(hasUserRole(caller('user'), ['admin']), false)
-assert.match(list, /const canWrite = hasUserRole\(context\.session, \['admin'\]\)/)
-assert.match(list, /const canEdit = canWrite && view\.primaryKey !== null/)
+// New record, Edit and Delete follow what Pane says the caller may write (Latte#111, Pane#273), not their role.
+const writes = { create: true, update: true, delete: false }
+assert.deepEqual(buildRecordView({ ...map, writes }).writes, writes)
+const readOnly = { create: false, update: false, delete: false }
+assert.deepEqual(buildRecordView({ ...map, writes: readOnly }).writes, readOnly)
+// An older Pane sends no `writes`: the actions stay and Pane refuses what it won't allow.
+assert.deepEqual(view.writes, { create: true, update: true, delete: true })
+assert.doesNotMatch(list, /hasUserRole|context\.session/)
+assert.match(list, /const canCreate = view\.writes\.create\n/)
+assert.match(list, /const canUpdate = view\.writes\.update && view\.primaryKey !== null/)
+assert.match(list, /const canDelete = view\.writes\.delete && view\.primaryKey !== null/)
 assert.equal(list.match(/onClick=\{newRecord\}/g).length, 2)
-assert.match(list, /\{canWrite \? <button[^\n]*onClick=\{newRecord\}/)
-assert.match(list, /\{canWrite \? \(\s*<>\s*<p>Add your first record[^\n]*\n[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /\{canCreate \? <button[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /\{canCreate \? \(\s*<>\s*<p>Add your first record[^\n]*\n[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /const open = canUpdate && key !== null/)
+assert.match(list, /\{canDelete \? <button[^\n]*>More<\/button>/)
 assert.match(list, /pageWindow\(page, pages\)/)
 assert.match(list, /aria-current=\{item === page \? 'page' : undefined\}/)
 assert.match(list, />Previous<\/button>/)

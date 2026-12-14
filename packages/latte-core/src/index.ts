@@ -68,6 +68,7 @@ export type {
   MapSaveLoss,
   TableMapBody,
   MapTableDashboard,
+  MapTableWrites,
   RecordFormField,
   RecordFilter,
   RecordTone,
