@@ -29,7 +29,7 @@ export type MapPublicSetting = { key: string; type: string; value: unknown }
 export type MapTableUi = {
   label?: string
   description?: string
-  list?: { columns?: string[]; default_sort?: string; [key: string]: unknown }
+  list?: { columns?: string[]; default_sort?: string; filters?: string[]; page_size?: number; [key: string]: unknown }
   dashboard?: MapTableDashboard
   [key: string]: unknown
 }
@@ -45,8 +45,12 @@ export type MapFieldUi = {
   hidden?: boolean
   width?: string
   options?: { value: unknown; label?: string }[]
+  tones?: Record<string, string>
   [key: string]: unknown
 }
+
+// The writes Pane opens to the caller on a table (Pane#273). Pane still decides each write.
+export type MapTableWrites = { create: boolean; update: boolean; delete: boolean }
 
 export type MapTableSummary = {
   source: string
@@ -55,6 +59,7 @@ export type MapTableSummary = {
   system: boolean
   version: number
   ui: MapTableUi | null
+  writes?: MapTableWrites
 }
 
 export type MapFieldValidation = {
@@ -404,11 +409,36 @@ export type RecordFormField = {
   group: string | null
 }
 
+export type RecordTone = 'success' | 'warning' | 'danger' | 'neutral'
+
+export type RecordFilter = { name: string; label: string; options: { value: string; label: string }[] }
+
+export const recordPageSizeDefault = 25
+
+const recordTones: readonly string[] = ['success', 'warning', 'danger', 'neutral']
+
+/** The status tone of a value: from the field's `ui.tones`, neutral when the value is not listed. */
+export function recordTone(tones: Record<string, RecordTone>, value: unknown): RecordTone {
+  return tones[String(value)] ?? 'neutral'
+}
+
+/** The initials shown in an avatar: first letters of the first two words, upper case; empty for an empty value. */
+export function recordInitials(value: unknown): string {
+  const words = String(value ?? '').trim().split(/\s+/).filter((word) => word !== '')
+  return words.slice(0, 2).map((word) => Array.from(word)[0]?.toUpperCase() ?? '').join('')
+}
+
 export type RecordView = {
   title: string
   primaryKey: string | null
+  /** From the map's `writes`; all true when Pane doesn't send it, leaving Pane to refuse the write. */
+  writes: MapTableWrites
   /** `chip`: show the value as a status chip (the field's `ui.widget` is `chip`, `badge` or `status`; a field named `status` without a widget). */
-  columns: { name: string; label: string; sortable: boolean; chip: boolean }[]
+  columns: { name: string; label: string; sortable: boolean; chip: boolean; avatar: boolean; tones: Record<string, RecordTone> }[]
+  /** Filter dropdowns from `ui.list.filters`: choices from the field's `ui.options`, Yes / No for a boolean. */
+  filters: RecordFilter[]
+  /** `ui.list.page_size` (1 to 100), else 25. */
+  pageSize: number
   sort: { name: string; order: 'asc' | 'desc' } | null
   fields: RecordFormField[]
   /** Section settings by group label (`ui.groups` `description` and `layout`). */
@@ -490,13 +520,42 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
     }
   }
 
+  // Pane binds filter values as-is, so a boolean field filters on its stored 1/0, never on 'true'/'false'.
+  const wireValue = (field: MapField, value: unknown): string => {
+    if (field.type !== 'boolean') return String(value)
+    if (value === true || value === 1 || value === '1' || value === 'true') return '1'
+    if (value === false || value === 0 || value === '0' || value === 'false') return '0'
+    return String(value)
+  }
+
+  const filters = (Array.isArray(table.ui?.list?.filters) ? table.ui.list.filters : []).flatMap((name): RecordFilter[] => {
+    const field = typeof name === 'string' ? byName.get(name) : undefined
+    if (!field) return []
+    const configured = Array.isArray(field.ui?.options)
+      ? field.ui.options.flatMap((option) => (option && ['string', 'number', 'boolean'].includes(typeof option.value)
+        ? [{ value: wireValue(field, option.value), label: typeof option.label === 'string' && option.label.trim() !== '' ? option.label.trim() : String(option.value) }]
+        : []))
+      : []
+    const options = configured.length > 0 ? configured : field.type === 'boolean' ? [{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }] : []
+    return options.length > 0 ? [{ name: field.name, label: label(field), options }] : []
+  })
+  const rawPageSize = table.ui?.list?.page_size
+  const pageSize = typeof rawPageSize === 'number' && Number.isInteger(rawPageSize) && rawPageSize >= 1 && rawPageSize <= 100 ? rawPageSize : recordPageSizeDefault
+
   return {
     title: table.ui?.label?.trim() || table.table,
     primaryKey: primary?.name ?? null,
-    columns: columnFields.map((field) => {
+    writes: table.writes ?? { create: true, update: true, delete: true },
+    filters,
+    pageSize,
+    columns: columnFields.map((field, index) => {
       const widget = field.ui?.widget
       const chip = typeof widget === 'string' && widget !== '' ? ['chip', 'badge', 'status'].includes(widget) : field.name === 'status'
-      return { name: field.name, label: label(field), sortable: field.sortable, chip }
+      const tones: Record<string, RecordTone> = {}
+      if (field.ui?.tones && typeof field.ui.tones === 'object') {
+        for (const [value, tone] of Object.entries(field.ui.tones)) if (recordTones.includes(tone)) tones[value] = tone as RecordTone
+      }
+      return { name: field.name, label: label(field), sortable: field.sortable, chip, avatar: widget === 'avatar' && index === 0, tones }
     }),
     sort: sortField ? { name: sortField.name, order: rawSort.startsWith('-') ? 'desc' : 'asc' } : null,
     fields: orderByGroups(visible.map(formField), table.ui?.groups),
