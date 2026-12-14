@@ -1,275 +1,338 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createPortal } from 'react-dom'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { AxiosError } from 'axios'
 import {
   buildRecordView,
+  createCrudService,
+  createPaneClient,
   CrudValidationError,
   recordFieldValue,
+  pageRange,
+  pageWindow,
   recordFormBody,
-  type RecordView,
-} from '@erme2/latte'
-import type { ProductPageProps } from '../contract'
-import type { ProductServices } from '../services'
-import { RecordList, type RecordMode } from './RecordList'
+  recordInitials,
+  recordTone,
+} from '../packages/latte-core/dist/index.js'
+import { resolveProductRoute } from '../src/product/runtime.mjs'
 
-type Props = ProductPageProps<ProductServices>
+// Generic list and edit views (Latte#81): drawn from a table's map, over Pane's /crud route.
+const map = JSON.parse(readFileSync('scripts/fixtures/data-products-table-map.json', 'utf8')).data.attributes
+const view = buildRecordView(map)
 
-type View = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'ready'; view: RecordView }
-type Mode = RecordMode
-type FormValues = Record<string, string | boolean>
+assert.equal(view.title, 'Products')
+assert.equal(view.primaryKey, 'id')
+// Configured columns, minus unknown names; a hidden field can still be a configured column.
+assert.deepEqual(view.columns.map((column) => column.name), ['name', 'price', 'secret_note'])
+assert.equal(view.columns[0].label, 'Product name')
+assert.deepEqual(view.sort, { name: 'created_at', order: 'desc' })
+// Hidden and computed fields are not editable; the primary key is read-only.
+assert.deepEqual(view.fields.map((field) => field.name), ['id', 'name', 'price', 'contact', 'notes', 'available', 'tags', 'created_at'])
+const inputs = Object.fromEntries(view.fields.map((field) => [field.name, field.input]))
+assert.deepEqual(inputs, { id: 'number', name: 'text', price: 'number', contact: 'email', notes: 'textarea', available: 'checkbox', tags: 'json', created_at: 'date' })
+assert.equal(view.fields.find((field) => field.name === 'id').readOnly, true)
+assert.equal(view.fields.find((field) => field.name === 'name').help, 'Up to 12 characters')
 
-function RecordForm({ view, table, mode, context, onDone }: {
-  view: RecordView
-  table: string
-  mode: Extract<Mode, { type: 'form' }>
-  context: Props['context']
-  onDone: () => void
-}) {
-  const { crud } = context.services
-  const editing = mode.key !== null
-  const [values, setValues] = useState<FormValues>(
-    () => Object.fromEntries(view.fields.map((field) => [field.name, recordFieldValue(field, mode.row)])),
-  )
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [failure, setFailure] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [confirmLeave, setConfirmLeave] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [focusTick, setFocusTick] = useState(0)
-  const formRef = useRef<HTMLFormElement>(null)
-  const initial = useRef(values)
-  const [backSlot, setBackSlot] = useState<HTMLElement | null>(null)
-  const dirty = Object.keys(initial.current).some((name) => initial.current[name] !== values[name])
+// Without a configured list: the first visible fields, no passwords, no sort.
+const bare = buildRecordView({
+  ...map,
+  ui: null,
+  fields: [
+    ...map.fields.slice(0, 2),
+    { ...map.fields[1], name: 'pass', type: 'password' },
+    { ...map.fields[1], name: 'Bad-Name' },
+  ],
+})
+assert.equal(bare.title, 'products')
+assert.deepEqual(bare.columns.map((column) => column.name), ['id', 'name'])
+assert.equal(bare.sort, null)
+assert.deepEqual(bare.fields.map((field) => field.name), ['id', 'name', 'pass'])
+assert.equal(bare.fields[2].input, 'password')
+assert.equal(buildRecordView({ ...map, fields: [map.fields[1]] }).primaryKey, null)
 
-  useEffect(() => { setBackSlot(document.getElementById('topbar-back')) }, [])
-
-  // The first field with an error gets focus after a save attempt.
-  useEffect(() => {
-    if (focusTick === 0) return
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
-  }, [focusTick])
-
-  function leave() {
-    if (busy) return
-    if (dirty) setConfirmLeave(true)
-    else onDone()
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const { body, errors: local } = recordFormBody(view.fields, values)
-    setErrors(local)
-    setFailure(null)
-    setConfirmLeave(false)
-    if (Object.keys(local).length > 0) { setFocusTick((tick) => tick + 1); return }
-    setBusy(true)
-    try {
-      if (mode.key === null) await crud.create(table, body)
-      else await crud.update(table, mode.key, body)
-      onDone()
-    } catch (error) {
-      if (error instanceof CrudValidationError) {
-        setErrors(Object.fromEntries(error.errors.map((item) => [item.field, item.message])))
-        setFocusTick((tick) => tick + 1)
-      } else {
-        setFailure('Pane could not save the record. Try again.')
-      }
-      setBusy(false)
-    }
-  }
-
-  const shown = view.fields.filter((field) => editing || !field.readOnly)
-  // Sections come from the map's groups; without groups there is one section in map order.
-  const sections: { title: string | null; fields: typeof shown }[] = []
-  for (const field of shown) {
-    const existing = sections.find((section) => section.title === field.group)
-    if (existing) existing.fields.push(field)
-    else sections.push({ title: field.group, fields: [field] })
-  }
-  const heading = `${editing ? 'Edit' : 'New'} ${view.title}`
-  const first = view.fields.find((field) => !field.readOnly && field.input !== 'checkbox')
-  const recordName = mode.row && first ? String(mode.row[first.name] ?? '') : ''
-
-  async function remove() {
-    if (mode.key === null) return
-    setBusy(true)
-    setFailure(null)
-    try {
-      await crud.remove(table, mode.key)
-      onDone()
-    } catch {
-      setFailure('Pane could not delete the record. Try again.')
-      setBusy(false)
-      setConfirmDelete(false)
-    }
-  }
-
-  const renderField = (field: (typeof shown)[number]) => {
-    const id = `field-${table}-${field.name}`
-    const error = errors[field.name]
-    const common = {
-      id,
-      name: field.name,
-      disabled: busy || field.readOnly,
-      'aria-invalid': error ? true : undefined,
-      'aria-required': field.required ? true : undefined,
-      'aria-describedby': error ? `${id}-error` : field.help ? `${id}-help` : undefined,
-    }
-    const set = (next: string | boolean) => setValues((previous) => ({ ...previous, [field.name]: next }))
-    const value = String(values[field.name] ?? '')
-    const marker = field.required ? <span className="record-required" aria-hidden="true"> *</span> : null
-    const lock = field.readOnly ? <span className="record-lock" role="img" aria-label="Read-only">🔒</span> : null
-    let control
-    if (field.input === 'checkbox') {
-      control = (
-        <label className={field.widget === 'toggle' ? 'record-toggle' : undefined} htmlFor={id}>
-          <input {...common} type="checkbox" role={field.widget === 'toggle' ? 'switch' : undefined} checked={values[field.name] === true} onChange={(event) => set(event.target.checked)} />
-          {' '}{field.label}{marker}{lock}
-        </label>
-      )
-    } else {
-      let input
-      if (field.widget === 'select') {
-        input = (
-          <select {...common} value={value} onChange={(event) => set(event.target.value)}>
-            {!field.required || value === '' ? <option value="">Select…</option> : null}
-            {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-        )
-      } else if (field.widget === 'radio') {
-        input = (
-          <div
-            className="record-radios"
-            id={id}
-            role="radiogroup"
-            tabIndex={-1}
-            aria-labelledby={`${id}-label`}
-            aria-invalid={common['aria-invalid']}
-            aria-required={common['aria-required']}
-            aria-describedby={common['aria-describedby']}
-          >
-            {field.options.map((option) => (
-              <label key={option.value} className="record-radio">
-                <input type="radio" name={field.name} value={option.value} checked={value === option.value} disabled={busy || field.readOnly} onChange={() => set(option.value)} />
-                {' '}{option.label}
-              </label>
-            ))}
-          </div>
-        )
-      } else if (field.input === 'textarea' || field.input === 'json') {
-        input = <textarea {...common} rows={field.input === 'json' ? 6 : 4} value={value} onChange={(event) => set(event.target.value)} />
-      } else {
-        input = <input {...common} type={field.input} value={value} onChange={(event) => set(event.target.value)} />
-      }
-      control = (
-        <>
-          <label id={`${id}-label`} htmlFor={field.widget === 'radio' ? undefined : id}>{field.label}{marker}{lock}</label>
-          {input}
-        </>
-      )
-    }
-    return (
-      <div className="record-field" key={field.name} data-input={field.input} data-width={field.width} data-readonly={field.readOnly ? 'true' : undefined}>
-        {control}
-        {field.help && !error ? <small id={`${id}-help`}>{field.help}</small> : null}
-        {error ? <small className="record-error" id={`${id}-error`} role="alert">{error}</small> : null}
-      </div>
-    )
-  }
-
-  return (
-    <>
-      {backSlot ? createPortal(
-        <button className="back-button" type="button" aria-label={`Back to ${view.title}`} disabled={busy} onClick={leave}>
-          <span aria-hidden="true">‹</span>
-        </button>,
-        backSlot,
-      ) : null}
-      <nav className="breadcrumb" aria-label="Breadcrumb">
-        <a href="/dashboard">Home</a>
-        <span aria-hidden="true"> › </span>
-        <a href="/records">All tables</a>
-        <span aria-hidden="true"> › </span>
-        <button className="record-link" type="button" disabled={busy} onClick={leave}>{view.title}</button>
-        <span aria-hidden="true"> › </span>
-        <span aria-current="page">{editing ? recordName || `#${mode.key}` : 'New record'}</span>
-      </nav>
-      <div className="record-titlebar">
-        <h2 className="record-heading">{editing && recordName ? recordName : heading}</h2>
-        {editing ? <span className="record-id">Record #{mode.key}</span> : null}
-      </div>
-      <form
-        ref={formRef}
-        className="record-form"
-        onSubmit={(event) => { void submit(event) }}
-        noValidate
-        aria-label={`${heading} record`}
-      >
-        {sections.map((section, index) => {
-          const settings = section.title ? view.groups[section.title] : undefined
-          return (
-            <fieldset className="record-section" data-layout={settings?.layout ?? 'vertical'} key={section.title ?? `section-${index}`} disabled={busy}>
-              {section.title ? (
-                <div className="record-section-head">
-                  <legend>{section.title}</legend>
-                  {settings?.description ? <p>{settings.description}</p> : null}
-                </div>
-              ) : null}
-              <div className="record-fields">{section.fields.map(renderField)}</div>
-            </fieldset>
-          )
-        })}
-        {failure ? <p className="record-error" role="alert">{failure}</p> : null}
-        {confirmLeave ? (
-          <div className="record-confirm" role="alertdialog" aria-label="Discard changes">
-            <span>Discard your unsaved changes?</span>
-            <button className="button danger" type="button" onClick={onDone}>Discard changes</button>
-            <button className="button secondary" type="button" onClick={() => setConfirmLeave(false)}>Keep editing</button>
-          </div>
-        ) : confirmDelete ? (
-          <div className="record-confirm" role="alertdialog" aria-label="Delete record">
-            <span>Delete this record?</span>
-            <button className="button danger" type="button" disabled={busy} onClick={() => { void remove() }}>Confirm delete</button>
-            <button className="button secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>
-          </div>
-        ) : (
-          <div className="record-actions">
-            <button className="button" type="submit" disabled={busy}>{editing ? 'Save changes' : 'Create record'}</button>
-            <button className="button secondary" type="button" disabled={busy} onClick={leave}>Cancel</button>
-            {editing ? <button className="button danger record-delete" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete</button> : null}
-          </div>
-        )}
-      </form>
-    </>
-  )
+// Editing a row as Pane returns it: dates arrive as objects, JSON as strings, arrays as arrays.
+const field = (input, wire = null) => ({ name: 'f', label: 'F', help: null, input, wire, readOnly: false })
+assert.equal(recordFieldValue(field('date'), { f: { date: '2021-01-01 00:00:00.000000', timezone_type: 3, timezone: 'UTC' } }), '2021-01-01')
+assert.equal(recordFieldValue(field('date'), { f: '2021-02-03' }), '2021-02-03')
+assert.equal(recordFieldValue(field('date'), { f: null }), '')
+assert.equal(recordFieldValue(field('json', 'json'), { f: { some: 'JSON' } }), '{\n  "some": "JSON"\n}')
+// A decoded JSON string (even a number- or object-looking one) round-trips unchanged.
+for (const stored of ['hello', '123', '{"x":1}']) {
+  const shown = recordFieldValue(field('json', 'json'), { f: stored })
+  assert.equal(shown, JSON.stringify(stored, null, 2))
+  assert.equal(recordFormBody([field('json', 'json')], { f: shown }).body.f, JSON.stringify(stored))
 }
+assert.equal(recordFieldValue(field('json', 'array'), { f: ['a'] }), '[\n  "a"\n]')
+// Pane's `json` rule needs a string and its `array` type an array.
+assert.deepEqual(recordFormBody([field('json', 'json')], { f: '{"some": "JSON"}' }).body, { f: '{"some":"JSON"}' })
+assert.deepEqual(recordFormBody([field('json', 'array')], { f: '["a"]' }).body, { f: ['a'] })
+assert.equal(recordFormBody([field('json', 'array')], { f: '{}' }).errors.f, 'Enter a JSON array.')
+assert.equal(recordFormBody([field('json', 'json')], { f: '{' }).errors.f, 'Enter valid JSON.')
+assert.ok(['array', 'json'].includes(view.fields.find((item) => item.name === 'tags').wire))
 
-export function Records({ context }: Props) {
-  const { source = '', table = '' } = context.params
-  const [view, setView] = useState<View>({ status: 'loading' })
-  const [mode, setMode] = useState<Mode>({ type: 'list' })
+// Status columns are chips: by the field's widget, or a field named `status` without one (Latte#98).
+const chipOf = (fields) => buildRecordView({ ...map, ui: null, fields }).columns.map((column) => column.chip)
+const base = map.fields[1]
+assert.deepEqual(chipOf([{ ...base, name: 'status' }, { ...base, name: 'name' }]), [true, false])
+assert.deepEqual(chipOf([{ ...base, name: 'state', ui: { widget: 'chip' } }, { ...base, name: 'status', ui: { widget: 'text' } }]), [true, false])
 
-  useEffect(() => {
-    let current = true
-    setView({ status: 'loading' })
-    setMode({ type: 'list' })
-    context.maps.getTableMap(source, table)
-      .then(({ document }) => { if (current) setView({ status: 'ready', view: buildRecordView(document.data.attributes) }) })
-      .catch((error: unknown) => {
-        const status = (error as { response?: { status?: number } } | null)?.response?.status
-        if (current) setView({ status: status === 403 || status === 404 ? 'missing' : 'error' })
-      })
-    return () => { current = false }
-  }, [context.maps, source, table])
+// Numbered pages: first, last, the current page and its neighbours, a gap where pages are left out.
+assert.deepEqual(pageWindow(1, 1), [1])
+assert.deepEqual(pageWindow(1, 4), [1, 2, 3, 4])
+assert.deepEqual(pageWindow(1, 9), [1, 2, 'gap', 9])
+assert.deepEqual(pageWindow(5, 9), [1, 'gap', 4, 5, 6, 'gap', 9])
+assert.deepEqual(pageWindow(9, 9), [1, 'gap', 8, 9])
+assert.deepEqual(pageWindow(3, 9), [1, 2, 3, 4, 'gap', 9])
+assert.deepEqual(pageWindow(99, 3), [1, 2, 3])
+assert.deepEqual(pageRange(1, 25, 25, 42), { from: 1, to: 25 })
+assert.deepEqual(pageRange(2, 25, 17, 42), { from: 26, to: 42 })
+assert.deepEqual(pageRange(2, 25, 25, null), { from: 26, to: 50 })
+assert.deepEqual(pageRange(1, 25, 0, 0), { from: 0, to: 0 })
 
-  if (view.status === 'loading') return <p aria-live="polite">Loading…</p>
-  if (view.status === 'missing') return <h2>This table is not available.</h2>
-  if (view.status === 'error') return <p role="alert">Pane could not load this table. Reload the page to try again.</p>
+// The list: numbered pages with Previous and Next, row opens the record, designed states.
+const list = readFileSync('src/product/records/RecordList.tsx', 'utf8')
+// New record, Edit and Delete follow what Pane says the caller may write (Latte#111, Pane#273), not their role.
+const writes = { create: true, update: true, delete: false }
+assert.deepEqual(buildRecordView({ ...map, writes }).writes, writes)
+const readOnly = { create: false, update: false, delete: false }
+assert.deepEqual(buildRecordView({ ...map, writes: readOnly }).writes, readOnly)
+// An older Pane sends no `writes`: the actions stay and Pane refuses what it won't allow.
+assert.deepEqual(view.writes, { create: true, update: true, delete: true })
+assert.doesNotMatch(list, /hasUserRole|context\.session/)
+assert.match(list, /const canCreate = view\.writes\.create\n/)
+assert.match(list, /const canUpdate = view\.writes\.update && view\.primaryKey !== null/)
+assert.match(list, /const canDelete = view\.writes\.delete && view\.primaryKey !== null/)
+assert.equal(list.match(/onClick=\{newRecord\}/g).length, 2)
+assert.match(list, /\{canCreate \? <button[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /\{canCreate \? \(\s*<>\s*<p>Add your first record[^\n]*\n[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /const open = canUpdate && key !== null/)
+assert.match(list, /\{canDelete \? <button[^\n]*>More<\/button>/)
+assert.match(list, /pageWindow\(page, pages\)/)
+assert.match(list, /aria-current=\{item === page \? 'page' : undefined\}/)
+assert.match(list, />Previous<\/button>/)
+assert.match(list, />Next<\/button>/)
+assert.match(list, /onClick=\{open\}/)
+assert.match(list, />Edit<\/button>/)
+assert.match(list, />More<\/button>/)
+// Phones hide the actions column, so the first cell must be a button for keyboard users.
+assert.match(list, /className="record-link"/)
+assert.match(list, /record-skeleton/)
+assert.match(list, /Could not load \{noun\}\. Try again\./)
+assert.match(list, /No \{noun\} yet/)
+assert.doesNotMatch(list, /Load more/)
+// The search row (Latte#99): labelled field, clear button, pause or submit, paging restarts, empty state.
+assert.match(list, /<label htmlFor="record-search-input">/)
+assert.match(list, /role="search"/)
+assert.match(list, /Clear search/)
+assert.match(list, /No records match your search\./)
+assert.match(list, /setPage\(1\); setQuery\(next\)/)
+assert.match(list, /event\.key === 'Escape'/)
 
-  return (
-    <section className="record-page" key={`${source}/${table}`}>
-      {mode.type === 'form'
-        ? <RecordForm view={view.view} table={table} mode={mode} context={context} onDone={() => setMode({ type: 'list' })} />
-        : <RecordList view={view.view} table={table} context={context} onOpen={setMode} />}
-    </section>
-  )
+// The records design (Latte#111): filters, page size, status tones, avatar, full pagination.
+const designed = buildRecordView({
+  ...map,
+  ui: { ...map.ui, list: { columns: ['name', 'price'], filters: ['available', 'price', 'missing', 'name'], page_size: 10 } },
+  fields: map.fields.map((item) => item.name === 'name'
+    ? { ...item, ui: { ...item.ui, widget: 'avatar' } }
+    : item.name === 'price'
+      ? { ...item, ui: { ...item.ui, widget: 'status', tones: { '1': 'success', '2': 'bogus', Late: 'danger' }, options: [{ value: 1, label: 'One' }, { value: 'x' }] } }
+      : item),
+})
+assert.equal(designed.pageSize, 10)
+assert.equal(buildRecordView({ ...map, ui: { ...map.ui, list: { page_size: 500 } } }).pageSize, 25)
+assert.equal(view.pageSize, 25)
+// Booleans offer Yes / No, a field with options offers them, a field without either and unknown names offer nothing.
+assert.deepEqual(designed.filters.map((item) => item.name), ['available', 'price'])
+assert.deepEqual(designed.filters[0].options, [{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }])
+assert.deepEqual(designed.filters[1].options, [{ value: '1', label: 'One' }, { value: 'x', label: 'x' }])
+// Configured boolean options go on the wire as 1/0, labels kept.
+const boolOptions = buildRecordView({
+  ...map,
+  ui: { ...map.ui, list: { filters: ['available'] } },
+  fields: map.fields.map((item) => item.name === 'available' ? { ...item, ui: { ...item.ui, options: [{ value: true, label: 'Open' }, { value: false, label: 'Shut' }] } } : item),
+})
+assert.deepEqual(boolOptions.filters[0].options, [{ value: '1', label: 'Open' }, { value: '0', label: 'Shut' }])
+assert.equal(designed.columns[0].avatar, true)
+assert.equal(designed.columns[1].avatar, false)
+assert.deepEqual(designed.columns[1].tones, { 1: 'success', Late: 'danger' })
+assert.equal(recordTone(designed.columns[1].tones, 1), 'success')
+assert.equal(recordTone(designed.columns[1].tones, 'other'), 'neutral')
+assert.equal(recordInitials('Ada Lovelace King'), 'AL')
+assert.equal(recordInitials('  tea '), 'T')
+assert.equal(recordInitials(null), '')
+assert.match(list, />First<\/button>/)
+assert.match(list, />Last<\/button>/)
+assert.match(list, /entries/)
+assert.match(list, /sort-icon/)
+assert.match(list, /data-tone=/)
+const css = readFileSync('src/App.css', 'utf8')
+assert.match(css, /@media \(max-width: 720px\) \{\s+\.record-optional/)
+// The phone card display rule must not out-specify .record-optional and bring hidden cells back.
+assert.match(css, /\.record-table tr td:not\(\.record-optional\) \{ display: block/)
+assert.doesNotMatch(css, /\.record-table tr td \{ display: block/)
+assert.match(css, /td\.record-second \{ grid-column: 1; grid-row: 2/)
+assert.match(css, /tr\.record-row::after \{ content: '›'/)
+assert.match(list, /record-second/)
+
+// The edit form (Latte#100): sections from the map's groups, Save and Cancel, confirm on unsaved changes, back button on phones.
+const names = map.fields.map((item) => item.name)
+const grouped = buildRecordView({ ...map, ui: { ...map.ui, groups: [
+  { label: ' Basics ', fields: [names[2], names[1], 'missing'] },
+  { label: 'Other', fields: [names[1], names[3]].filter(Boolean) },
+] } })
+const groupedNames = grouped.fields.map((item) => `${item.group}:${item.name}`)
+assert.deepEqual(groupedNames.filter((item) => item.startsWith('Basics:')), [`Basics:${names[2]}`, `Basics:${names[1]}`])
+assert.ok(!groupedNames.includes(`Other:${names[1]}`), 'a field stays in its first group')
+// Ungrouped fields come first, then the groups in order.
+const ungroupedCount = grouped.fields.filter((item) => item.group === null).length
+assert.ok(grouped.fields.slice(0, ungroupedCount).every((item) => item.group === null))
+assert.ok(view.fields.every((item) => item.group === null))
+const form = readFileSync('src/product/records/Records.tsx', 'utf8')
+
+// The form to the records design (Latte#112): layout, widths, widgets, required and read-only fields.
+const byName = (items) => Object.fromEntries(items.fields.map((item) => [item.name, item]))
+const formFields = byName(buildRecordView({
+  ...map,
+  ui: { ...map.ui, groups: [
+    { label: 'Details', description: ' About the product ', layout: 'horizontal', fields: ['name', 'price'] },
+    { label: 'Stock', layout: 'sideways', fields: ['available'] },
+  ] },
+  fields: map.fields.map((item) => {
+    const ui = { ...item.ui }
+    if (item.name === 'name') ui.width = 'half'
+    if (item.name === 'price') ui.width = 'third'
+    if (item.name === 'contact') ui.width = 'huge'
+    if (item.name === 'notes') { ui.widget = 'select'; ui.options = [{ value: 'a', label: 'Alpha' }, { value: 2 }, { value: {} }, null] }
+    if (item.name === 'available') ui.widget = 'toggle'
+    return { ...item, ui }
+  }),
+}))
+assert.deepEqual([formFields.name.width, formFields.price.width, formFields.contact.width, formFields.notes.width], ['half', 'third', 'full', 'full'])
+assert.equal(formFields.notes.widget, 'select')
+assert.deepEqual(formFields.notes.options, [{ value: 'a', label: 'Alpha' }, { value: '2', label: '2' }])
+assert.equal(formFields.available.widget, 'toggle')
+assert.equal(formFields.available.input, 'checkbox')
+// A select or radio without options falls back to the plain input.
+assert.equal(byName(buildRecordView({ ...map, fields: map.fields.map((item) => (item.name === 'notes' ? { ...item, ui: { widget: 'radio' } } : item)) })).notes.widget, null)
+// Required: not nullable, not the key, not computed. Read-only: the key and computed fields.
+assert.deepEqual(['name', 'price', 'id', 'created_at'].map((key) => formFields[key].required), [true, false, false, false])
+assert.deepEqual(['id', 'created_at', 'name'].map((key) => formFields[key].readOnly), [true, true, false])
+assert.equal(formFields.created_at.computed, true)
+assert.equal(recordFormBody(Object.values(formFields), { name: 'Tea', created_at: 'x', id: '1' }).body.created_at, undefined)
+const designedView = buildRecordView({ ...map, ui: { groups: [
+  { label: 'Details', description: ' About the product ', layout: 'horizontal', fields: ['name'] },
+  { label: 'Stock', layout: 'sideways', fields: ['available'] },
+  { label: 'Details', description: 'dup', fields: [] },
+] } })
+assert.deepEqual(designedView.groups, {
+  Details: { description: 'About the product', layout: 'horizontal' },
+  Stock: { description: null, layout: 'vertical' },
+})
+assert.deepEqual(view.groups, {})
+assert.match(form, /data-layout=\{settings\?\.layout \?\? 'vertical'\}/)
+assert.match(form, /data-width=\{field\.width\}/)
+assert.match(form, /aria-label="Breadcrumb"/)
+assert.match(form, /Record #\{mode\.key\}/)
+assert.match(form, />Delete<\/button>/)
+assert.match(form, /Delete this record\?/)
+assert.match(form, /crud\.remove\(table, mode\.key\)/)
+assert.match(css, /\.record-section\[data-layout='horizontal'\] \{ grid-template-columns: 160px/)
+assert.match(css, /\.record-field\[data-width='half'\]/)
+assert.match(form, /<fieldset className="record-section"/)
+assert.match(form, /<legend>\{section\.title\}<\/legend>/)
+assert.match(form, /Discard your unsaved changes\?/)
+assert.match(form, /querySelector<HTMLElement>\('\[aria-invalid="true"\]'\)\?\.focus\(\)/)
+assert.match(form, /createPortal\(/)
+assert.match(form, /disabled=\{busy\} onClick=\{leave\}/)
+assert.match(form, /if \(busy\) return/)
+assert.match(form, />Save changes<\/button>|\{editing \? 'Save changes'/)
+assert.match(form, />Cancel<\/button>/)
+assert.match(readFileSync('src/App.tsx', 'utf8'), /id="topbar-back"/)
+assert.match(css, /\.topbar:has\(\.topbar-back:not\(:empty\)\) \.menu-button \{ display: none; \}/)
+
+// The records route needs the records function and takes the source and table from the path.
+const routes = [{ id: 'records', path: '/records/:source/:table', function: 'records' }]
+assert.deepEqual(resolveProductRoute(routes, '/records/app/products', 'admin', new Set(['records'])).params, { source: 'app', table: 'products' })
+assert.equal(resolveProductRoute(routes, '/records/app/products', 'admin', new Set()).status, 'not_found')
+const manifest = readFileSync('src/product/manifest.tsx', 'utf8')
+assert.match(manifest, /path: '\/records\/:source\/:table',\s+component: Records,\s+function: 'records'/)
+
+const config = {
+  paneBaseUrl: 'https://pane.example.test',
+  expectedApplicationId: '01900000-0000-7000-8000-000000000042',
+  expectedOrigin: 'https://latte.test',
 }
+const pane = createPaneClient(config)
+const calls = []
+let reply = null
+pane.defaults.adapter = async (request) => {
+  calls.push({ params: request.params, method: request.method, url: request.url, baseURL: request.baseURL, data: request.data })
+  const response = { headers: {}, config: request, statusText: '', ...reply }
+  const accepted = request.validateStatus ?? ((status) => status >= 200 && status < 300)
+  if (!accepted(response.status)) {
+    throw new AxiosError('failed', 'ERR_BAD_REQUEST', request, null, response)
+  }
+  return response
+}
+const crud = createCrudService(pane, config)
+
+reply = { status: 200, data: { status: 'OK', data: [{ id: 7, name: 'Tea' }] } }
+assert.deepEqual(await crud.get('products', 7), { id: 7, name: 'Tea' })
+assert.equal(calls[0].url, '/crud/products/7')
+reply = { status: 201, data: { status: 'Created', data: [{ id: 8, name: 'Jam' }] } }
+assert.deepEqual(await crud.create('products', { name: 'Jam' }), { id: 8, name: 'Jam' })
+assert.equal(calls[1].method, 'post')
+assert.equal(calls[1].url, '/crud/products')
+assert.equal(calls[1].baseURL, 'https://pane.example.test')
+assert.equal(calls[1].data, JSON.stringify({ name: 'Jam' }))
+reply = { status: 200, data: { status: 'OK', data: [{ id: 8, name: 'Honey' }] } }
+await crud.update('products', 8, { name: 'Honey' })
+assert.equal(calls[2].method, 'put')
+assert.equal(calls[2].url, '/crud/products/8')
+reply = { status: 204, data: '' }
+await crud.remove('products', 8)
+assert.equal(calls[3].method, 'delete')
+assert.equal(calls[3].url, '/crud/products/8')
+
+// The search term goes to Pane as `q`; blank means no search, and it is cut to 200 characters.
+reply = { status: 200, data: { status: 'OK', data: [], pagination: { page: 1, limit: 25, total: 0 } } }
+const searchFrom = calls.length
+await crud.list('products', { page: 2, q: '  tea  ' })
+await crud.list('products', { page: 1, q: '   ' })
+await crud.list('products', { q: 'x'.repeat(300) })
+assert.deepEqual(calls[searchFrom].params, { page: 2, q: 'tea' })
+assert.deepEqual(calls[searchFrom + 1].params, { page: 1 })
+assert.equal(calls[searchFrom + 2].params.q.length, 200)
+
+// Filters go as filter[field]=value; blank values and unmapped names are dropped.
+const filterFrom = calls.length
+await crud.list('products', { page: 1, limit: 10, filter: { available: '1', status: '', 'Bad-Name': 'x' } })
+assert.deepEqual(calls[filterFrom].params, { page: 1, limit: 10, 'filter[available]': '1' })
+
+reply = { status: 404, data: { status: 'Not Found', data: [] } }
+assert.equal(await crud.get('products', 99), null)
+
+// Pane's validation answer: 400 with data.errors [{field_name, message}].
+reply = { status: 400, data: { status: 'Bad Request', data: { message: 'Validation failed', errors: [{ field_name: 'name', message: 'The name is too long.' }] } } }
+await assert.rejects(() => crud.create('products', { name: 'x' }), (error) => {
+  assert.ok(error instanceof CrudValidationError)
+  assert.deepEqual(error.errors, [{ field: 'name', message: 'The name is too long.' }])
+  return true
+})
+reply = { status: 403, data: {} }
+await assert.rejects(() => crud.remove('products', 1), (error) => !(error instanceof CrudValidationError))
+
+const before = calls.length
+await assert.rejects(() => crud.get('../users', 1), /stable map names/)
+await assert.rejects(() => crud.update('products', '', {}), /record key/)
+await assert.rejects(() => crud.create('Bad-Name', {}), /stable map names/)
+assert.equal(calls.length, before)
+// Read-only booleans carry the lock; radio groups carry the id and the error/required ARIA wiring.
+assert.match(form, /\{field\.label\}\{marker\}\{lock\}\s*<\/label>/)
+assert.match(form, /role="radiogroup"[\s\S]{0,200}aria-invalid=\{common\['aria-invalid'\]\}/)
+assert.match(form, /className="record-radios"\s+id=\{id\}/)
+// Delete follows Pane's write flag, as in the list (Latte#112, Pane#273).
+assert.doesNotMatch(form, /hasUserRole|context\.session/)
+assert.match(form, /const canDelete = editing && view\.writes\.delete\n/)
+assert.match(form, /\{canDelete \? <button className="button danger record-delete"[^\n]*setConfirmDelete\(true\)/)
+assert.equal(form.match(/setConfirmDelete\(true\)/g).length, 1)
+console.log('records ok')
