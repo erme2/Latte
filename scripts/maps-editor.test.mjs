@@ -118,7 +118,7 @@ const screen = {
 const screenEdit = buildMapEdit(screen)
 assert.deepEqual(screenEdit.groups, [{ label: 'Pricing', description: 'Money', layout: 'horizontal' }, { label: 'Other', description: '', layout: 'vertical' }])
 assert.deepEqual(find(screenEdit, 'available').tones, [{ value: '0', tone: 'danger' }, { value: '1', tone: 'success' }])
-assert.deepEqual(find(screenEdit, 'available').options, [{ value: '1', label: 'Yes' }, { value: '0', label: '' }])
+assert.deepEqual(find(screenEdit, 'available').options, [{ value: '1', label: 'Yes', original: 1 }, { value: '0', label: '', original: 0 }])
 assert.equal(find(screenEdit, 'notes').widget, 'textarea')
 
 // Saved untouched, the keys come back as read: option values keep their type and unedited list keys survive.
@@ -148,6 +148,25 @@ assert.deepEqual(screenOut.body.ui.groups, [{ label: 'Pricing', fields: ['price'
 const outPrice = screenOut.body.fields.find((field) => field.name === 'price').ui
 assert.deepEqual(outPrice, { width: 'half', widget: 'text', options: [{ value: 5, label: 'Five' }] })
 assert.deepEqual(screenOut.body.fields.find((field) => field.name === 'available').ui, { widget: 'status', tones: { 1: 'warning' } })
+
+// Pane tells the number 1 from the text "1": both round-trip, and each row keeps its own value.
+const mixed = {
+  ...map,
+  fields: map.fields.map((field) => (field.name === 'name' ? { ...field, ui: { options: [{ value: 1, label: 'Number' }, { value: '1', label: 'Text' }] } } : field)),
+}
+const mixedOptions = (change) => {
+  const edit = buildMapEdit(mixed)
+  change(find(edit, 'name').options)
+  const out = buildMapBody(mixed, edit)
+  return out.errors['name.options'] ?? out.body.fields.find((field) => field.name === 'name').ui.options
+}
+assert.deepEqual(mixedOptions(() => {}), [{ value: 1, label: 'Number' }, { value: '1', label: 'Text' }])
+assert.deepEqual(mixedOptions((rows) => { rows[1].label = 'Words' }), [{ value: 1, label: 'Number' }, { value: '1', label: 'Words' }])
+assert.deepEqual(mixedOptions((rows) => { rows.shift() }), [{ value: '1', label: 'Text' }])
+assert.deepEqual(mixedOptions((rows) => { rows[1].value = '2' }), [{ value: 1, label: 'Number' }, { value: '2', label: 'Text' }])
+// A new or changed row may not repeat a value already on screen.
+assert.match(mixedOptions((rows) => { rows.push({ value: '1', label: 'Again' }) }), /different/)
+assert.match(mixedOptions((rows) => { rows.push({ value: '3', label: 'A' }, { value: '3', label: 'B' }) }), /different/)
 
 // Clearing the keys drops them.
 const cleared = buildMapEdit(screen)

@@ -161,8 +161,9 @@ export type MapFieldEdit = {
   width: string
   /** `ui.widget`: '' for the type's default. */
   widget: string
-  /** `ui.options` rows, for `select` and `radio` widgets and list filters. */
-  options: { value: string; label: string }[]
+  /** `ui.options` rows, for `select` and `radio` widgets and list filters. `original` is the value of a row that was
+   * read from the map: Pane tells `1` and `"1"` apart, the text in the input can't. */
+  options: { value: string; label: string; original?: string | number | boolean }[]
   /** `ui.tones` rows (value to tone), for the `status` widget. */
   tones: { value: string; tone: string }[]
 }
@@ -270,7 +271,7 @@ export function buildMapEdit(table: TableMapResource['attributes']): MapEdit {
       width: typeof field.ui?.width === 'string' ? field.ui.width : '',
       widget: typeof field.ui?.widget === 'string' ? field.ui.widget : '',
       options: (Array.isArray(field.ui?.options) ? field.ui.options : []).flatMap((option) =>
-        (option && scalarText(option.value) !== '' ? [{ value: scalarText(option.value), label: typeof option.label === 'string' ? option.label : '' }] : [])),
+        (option && scalarText(option.value) !== '' ? [{ value: scalarText(option.value), label: typeof option.label === 'string' ? option.label : '', original: option.value as string | number | boolean }] : [])),
       tones: Object.entries(field.ui?.tones && typeof field.ui.tones === 'object' ? field.ui.tones : {}).flatMap(([value, tone]) =>
         (typeof tone === 'string' ? [{ value, tone }] : [])),
       validations: field.validations.flatMap((rule) =>
@@ -402,26 +403,32 @@ function pageSizeValue(text: string): number | null | undefined {
 }
 
 // The `ui.options` to send, or undefined (and an error) when the rows are not valid. A row left empty is dropped;
-// a value that is already an option keeps its type, otherwise a number field gets a number and any other field text.
+// a row whose value was not changed keeps it as read, otherwise a number field gets a number and any other field text.
 function fieldOptions(field: MapField, item: MapFieldEdit, errors: Record<string, string>): { value: unknown; label?: string }[] | undefined {
   const key = `${item.name}.options`
   const rows = item.options.filter((row) => row.value.trim() !== '' || row.label.trim() !== '')
   if (rows.length > mapOptionsMax) { errors[key] = `Use at most ${mapOptionsMax} options.`; return undefined }
   if (rows.some((row) => row.value.trim() === '')) { errors[key] = 'Every option needs a value.'; return undefined }
-  if (new Set(rows.map((row) => row.value.trim())).size !== rows.length) { errors[key] = 'Option values must be different.'; return undefined }
   if (rows.some((row) => row.label.trim().length > mapTextMax)) { errors[key] = `A label can have at most ${mapTextMax} characters.`; return undefined }
 
   const result: { value: unknown; label?: string }[] = []
+  // Unchanged rows are compared as Pane does, type included. A new or changed row may not repeat another row's text.
+  const seen = new Set<string>()
+  const changedTexts: string[] = []
   for (const row of rows) {
     const text = row.value.trim()
-    const original = (Array.isArray(field.ui?.options) ? field.ui.options : []).find((option) => option && scalarText(option.value) === text)
-    let value: unknown = original ? original.value : text
-    if (!original && field.type === 'number') {
+    const unchanged = row.original !== undefined && scalarText(row.original).trim() === text
+    let value: unknown = unchanged ? row.original : text
+    if (!unchanged && field.type === 'number') {
       value = Number(text)
       if (!Number.isFinite(value as number)) { errors[key] = 'A number field needs numbers as option values.'; return undefined }
     }
+    if (!unchanged) changedTexts.push(text)
+    seen.add(`${typeof value}:${String(value)}`)
     result.push({ value, ...(row.label.trim() !== '' ? { label: row.label.trim() } : {}) })
   }
+  const repeated = changedTexts.some((text) => rows.filter((row) => row.value.trim() === text).length > 1)
+  if (repeated || seen.size !== rows.length) { errors[key] = 'Option values must be different.'; return undefined }
   return result
 }
 
