@@ -10,6 +10,8 @@ import {
   pageRange,
   pageWindow,
   recordFormBody,
+  recordInitials,
+  recordTone,
 } from '../packages/latte-core/dist/index.js'
 import { resolveProductRoute } from '../src/product/runtime.mjs'
 
@@ -88,13 +90,30 @@ assert.deepEqual(pageRange(1, 25, 0, 0), { from: 0, to: 0 })
 
 // The list: numbered pages with Previous and Next, row opens the record, designed states.
 const list = readFileSync('src/product/records/RecordList.tsx', 'utf8')
+// New record, Edit and Delete follow what Pane says the caller may write (Latte#111, Pane#273), not their role.
+const writes = { create: true, update: true, delete: false }
+assert.deepEqual(buildRecordView({ ...map, writes }).writes, writes)
+const readOnly = { create: false, update: false, delete: false }
+assert.deepEqual(buildRecordView({ ...map, writes: readOnly }).writes, readOnly)
+// An older Pane sends no `writes`: the actions stay and Pane refuses what it won't allow.
+assert.deepEqual(view.writes, { create: true, update: true, delete: true })
+assert.doesNotMatch(list, /hasUserRole|context\.session/)
+assert.match(list, /const canCreate = view\.writes\.create\n/)
+assert.match(list, /const canUpdate = view\.writes\.update && view\.primaryKey !== null/)
+assert.match(list, /const canDelete = view\.writes\.delete && view\.primaryKey !== null/)
+assert.equal(list.match(/onClick=\{newRecord\}/g).length, 2)
+assert.match(list, /\{canCreate \? <button[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /\{canCreate \? \(\s*<>\s*<p>Add your first record[^\n]*\n[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /const open = canUpdate && key !== null/)
+assert.match(list, /\{canDelete \? <button[^\n]*>More<\/button>/)
 assert.match(list, /pageWindow\(page, pages\)/)
 assert.match(list, /aria-current=\{item === page \? 'page' : undefined\}/)
 assert.match(list, />Previous<\/button>/)
 assert.match(list, />Next<\/button>/)
 assert.match(list, /onClick=\{open\}/)
-assert.match(list, />Open<\/button>/)
-// Phones hide the Open column, so the first cell must be a button for keyboard users.
+assert.match(list, />Edit<\/button>/)
+assert.match(list, />More<\/button>/)
+// Phones hide the actions column, so the first cell must be a button for keyboard users.
 assert.match(list, /className="record-link"/)
 assert.match(list, /record-skeleton/)
 assert.match(list, /Could not load \{noun\}\. Try again\./)
@@ -107,8 +126,52 @@ assert.match(list, /Clear search/)
 assert.match(list, /No records match your search\./)
 assert.match(list, /setPage\(1\); setQuery\(next\)/)
 assert.match(list, /event\.key === 'Escape'/)
+
+// The records design (Latte#111): filters, page size, status tones, avatar, full pagination.
+const designed = buildRecordView({
+  ...map,
+  ui: { ...map.ui, list: { columns: ['name', 'price'], filters: ['available', 'price', 'missing', 'name'], page_size: 10 } },
+  fields: map.fields.map((item) => item.name === 'name'
+    ? { ...item, ui: { ...item.ui, widget: 'avatar' } }
+    : item.name === 'price'
+      ? { ...item, ui: { ...item.ui, widget: 'status', tones: { '1': 'success', '2': 'bogus', Late: 'danger' }, options: [{ value: 1, label: 'One' }, { value: 'x' }] } }
+      : item),
+})
+assert.equal(designed.pageSize, 10)
+assert.equal(buildRecordView({ ...map, ui: { ...map.ui, list: { page_size: 500 } } }).pageSize, 25)
+assert.equal(view.pageSize, 25)
+// Booleans offer Yes / No, a field with options offers them, a field without either and unknown names offer nothing.
+assert.deepEqual(designed.filters.map((item) => item.name), ['available', 'price'])
+assert.deepEqual(designed.filters[0].options, [{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }])
+assert.deepEqual(designed.filters[1].options, [{ value: '1', label: 'One' }, { value: 'x', label: 'x' }])
+// Configured boolean options go on the wire as 1/0, labels kept.
+const boolOptions = buildRecordView({
+  ...map,
+  ui: { ...map.ui, list: { filters: ['available'] } },
+  fields: map.fields.map((item) => item.name === 'available' ? { ...item, ui: { ...item.ui, options: [{ value: true, label: 'Open' }, { value: false, label: 'Shut' }] } } : item),
+})
+assert.deepEqual(boolOptions.filters[0].options, [{ value: '1', label: 'Open' }, { value: '0', label: 'Shut' }])
+assert.equal(designed.columns[0].avatar, true)
+assert.equal(designed.columns[1].avatar, false)
+assert.deepEqual(designed.columns[1].tones, { 1: 'success', Late: 'danger' })
+assert.equal(recordTone(designed.columns[1].tones, 1), 'success')
+assert.equal(recordTone(designed.columns[1].tones, 'other'), 'neutral')
+assert.equal(recordInitials('Ada Lovelace King'), 'AL')
+assert.equal(recordInitials('  tea '), 'T')
+assert.equal(recordInitials(null), '')
+assert.match(list, />First<\/button>/)
+assert.match(list, />Last<\/button>/)
+assert.match(list, /entries/)
+assert.match(list, /sort-icon/)
+assert.match(list, /data-tone=/)
 const css = readFileSync('src/App.css', 'utf8')
 assert.match(css, /@media \(max-width: 720px\) \{\s+\.record-optional/)
+// The phone card display rule must not out-specify .record-optional and bring hidden cells back.
+assert.match(css, /\.record-table tr td:not\(\.record-optional\) \{ display: block/)
+assert.doesNotMatch(css, /\.record-table tr td \{ display: block/)
+assert.match(css, /td\.record-second \{ grid-column: 1; grid-row: 2/)
+assert.match(css, /tr\.record-row::after \{ content: '›'/)
+assert.match(list, /record-second/)
 
 // The edit form (Latte#100): sections from the map's groups, Save and Cancel, confirm on unsaved changes, back button on phones.
 const names = map.fields.map((item) => item.name)
@@ -189,6 +252,11 @@ await crud.list('products', { q: 'x'.repeat(300) })
 assert.deepEqual(calls[searchFrom].params, { page: 2, q: 'tea' })
 assert.deepEqual(calls[searchFrom + 1].params, { page: 1 })
 assert.equal(calls[searchFrom + 2].params.q.length, 200)
+
+// Filters go as filter[field]=value; blank values and unmapped names are dropped.
+const filterFrom = calls.length
+await crud.list('products', { page: 1, limit: 10, filter: { available: '1', status: '', 'Bad-Name': 'x' } })
+assert.deepEqual(calls[filterFrom].params, { page: 1, limit: 10, 'filter[available]': '1' })
 
 reply = { status: 404, data: { status: 'Not Found', data: [] } }
 assert.equal(await crud.get('products', 99), null)

@@ -14,7 +14,7 @@ export type CrudPagination = { page: number; limit: number; total: number | null
 
 export type CrudList = { rows: CrudRow[]; pagination: CrudPagination }
 
-export type CrudListQuery = { page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc'; q?: string }
+export type CrudListQuery = { page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc'; q?: string; filter?: Record<string, string> }
 
 export type CrudFieldError = { field: string; message: string }
 
@@ -64,9 +64,15 @@ export function createCrudService(pane: AxiosInstance, config: LatteRuntimeConfi
       }
 
       // An empty or blank search is no search; Pane limits `q` to 200 characters.
-      const { q, ...rest } = query
+      const { q, filter, ...rest } = query
       const search = q?.trim().slice(0, 200)
-      const params = search ? { ...rest, q: search } : rest
+      // `filter[field]=value` is equality; only mapped field names are sent.
+      const filters = Object.entries(filter ?? {}).filter(([name, value]) => isMapName(name) && value !== '')
+      const params = {
+        ...rest,
+        ...(search ? { q: search } : {}),
+        ...Object.fromEntries(filters.map(([name, value]) => [`filter[${name}]`, value])),
+      }
 
       const response = await pane
         .get<{ data?: unknown; pagination?: { page?: unknown; limit?: unknown; total?: unknown } }>(

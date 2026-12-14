@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { pageRange, pageWindow, type CrudPagination, type CrudRow, type RecordView } from '@erme2/latte'
+import { pageRange, pageWindow, recordInitials, recordTone, type CrudPagination, type CrudRow, type RecordView } from '@erme2/latte'
 import type { ProductPageProps } from '../contract'
 import type { ProductServices } from '../services'
 
@@ -7,7 +7,6 @@ type Props = ProductPageProps<ProductServices>
 
 export type RecordMode = { type: 'list' } | { type: 'form'; key: string | null; row: CrudRow | null }
 
-export const pageSize = 25
 export const searchDelay = 400
 export const searchMaxLength = 200
 
@@ -28,6 +27,9 @@ export function RecordList({ view, table, context, onOpen }: {
   const [sort, setSort] = useState(view.sort)
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Record<string, string>>({})
+  const [menu, setMenu] = useState<string | null>(null)
+  const { pageSize } = view
   const [data, setData] = useState<
     { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: CrudRow[]; pagination: CrudPagination }
   >({ status: 'loading' })
@@ -52,12 +54,13 @@ export function RecordList({ view, table, context, onOpen }: {
   useEffect(() => {
     let current = true
     setData({ status: 'loading' })
-    crud.list(table, { page, limit: pageSize, ...(query ? { q: query } : {}), ...(sort ? { sort: sort.name, order: sort.order } : {}) })
+    crud.list(table, { page, limit: pageSize, filter, ...(query ? { q: query } : {}), ...(sort ? { sort: sort.name, order: sort.order } : {}) })
       .then(({ rows, pagination }) => { if (current) setData({ status: 'ready', rows, pagination }) })
       .catch(() => { if (current) setData({ status: 'error' }) })
     return () => { current = false }
-  }, [crud, table, page, sort, query, reload])
+  }, [crud, table, page, pageSize, sort, query, filter, reload])
 
+  const secondIndex = view.columns.findIndex((column, index) => index > 0 && !column.chip)
   const keyOf = (row: CrudRow) => (view.primaryKey === null ? null : String(row[view.primaryKey] ?? ''))
 
   async function remove(key: string) {
@@ -74,7 +77,11 @@ export function RecordList({ view, table, context, onOpen }: {
 
   const total = data.status === 'ready' ? data.pagination.total : null
   const pages = total !== null ? Math.max(1, Math.ceil(total / pageSize)) : null
-  const canEdit = view.primaryKey !== null
+  const filtered = Object.keys(filter).length > 0
+  const canCreate = view.writes.create
+  const canUpdate = view.writes.update && view.primaryKey !== null
+  const canDelete = view.writes.delete && view.primaryKey !== null
+  const hasActions = canUpdate || canDelete
   const noun = view.title.toLowerCase()
   const rows = data.status === 'ready' ? data.rows : []
   const range = pageRange(page, pageSize, rows.length, total)
@@ -85,9 +92,31 @@ export function RecordList({ view, table, context, onOpen }: {
   return (
     <>
       <div className="record-toolbar">
-        <h2>{view.title}</h2>
-        <button className="button" type="button" onClick={newRecord}>New record</button>
+        <h2>{view.title}{total !== null ? <span className="record-total">{total}</span> : null}</h2>
+        {canCreate ? <button className="button" type="button" onClick={newRecord}>New record</button> : null}
       </div>
+      <div className="record-filters">
+        {view.filters.map((item, filterIndex) => (
+          <label key={item.name} className={filterIndex === 0 ? 'record-filter' : 'record-filter record-optional'}>
+            <span className="visually-hidden">Filter by {item.label}</span>
+            <select
+              value={filter[item.name] ?? ''}
+              onChange={(event) => {
+                const value = event.target.value
+                setNotice(null); setConfirming(null); setPage(1)
+                setFilter((previous) => {
+                  const next = { ...previous }
+                  if (value === '') delete next[item.name]
+                  else next[item.name] = value
+                  return next
+                })
+              }}
+            >
+              <option value="">All {item.label}</option>
+              {item.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+        ))}
       <form className="record-search" role="search" onSubmit={(event) => { event.preventDefault(); search(draft) }}>
         <label htmlFor="record-search-input">Search {noun}</label>
         <div className="record-search-field">
@@ -104,6 +133,7 @@ export function RecordList({ view, table, context, onOpen }: {
           {draft !== '' ? <button className="button secondary" type="button" onClick={() => { search(''); document.getElementById('record-search-input')?.focus() }}>Clear search</button> : null}
         </div>
       </form>
+      </div>
       {notice ? <p role="status">{notice}</p> : null}
       {data.status === 'loading' ? (
         <div className="record-skeleton" role="status" aria-label="Loading records">
@@ -116,17 +146,21 @@ export function RecordList({ view, table, context, onOpen }: {
           <button className="button secondary" type="button" onClick={() => setReload((count) => count + 1)}>Try again</button>
         </div>
       ) : null}
-      {data.status === 'ready' && rows.length === 0 && page === 1 && query !== '' ? (
+      {data.status === 'ready' && rows.length === 0 && page === 1 && (query !== '' || filtered) ? (
         <div className="record-state" role="status">
           <h3>No records match your search.</h3>
-          <button className="button secondary" type="button" onClick={() => search('')}>Clear search</button>
+          <button className="button secondary" type="button" onClick={() => { setFilter({}); search('') }}>Clear search</button>
         </div>
       ) : null}
-      {data.status === 'ready' && rows.length === 0 && page === 1 && query === '' ? (
+      {data.status === 'ready' && rows.length === 0 && page === 1 && query === '' && !filtered ? (
         <div className="record-state">
           <h3>No {noun} yet</h3>
-          <p>Add your first record to get started.</p>
-          <button className="button" type="button" onClick={newRecord}>New record</button>
+          {canCreate ? (
+            <>
+              <p>Add your first record to get started.</p>
+              <button className="button" type="button" onClick={newRecord}>New record</button>
+            </>
+          ) : null}
         </div>
       ) : null}
       {data.status === 'ready' && rows.length === 0 && page > 1 ? (
@@ -145,30 +179,34 @@ export function RecordList({ view, table, context, onOpen }: {
                     <th
                       key={column.name}
                       scope="col"
-                      className={column.chip || index === 0 ? undefined : 'record-optional'}
+                      className={column.chip ? 'record-status' : index === 0 ? undefined : index === secondIndex ? 'record-second' : 'record-optional'}
                       aria-sort={sort?.name === column.name ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined}
                     >
                       {column.sortable ? (
                         <button className="sort-button" type="button" onClick={() => {
                           setPage(1)
                           setSort((previous) => ({ name: column.name, order: previous?.name === column.name && previous.order === 'asc' ? 'desc' : 'asc' }))
-                        }}>{column.label}</button>
+                        }}>{column.label}<span className="sort-icon" aria-hidden="true">{sort?.name === column.name ? (sort.order === 'asc' ? '↑' : '↓') : '↕'}</span></button>
                       ) : column.label}
                     </th>
                   ))}
-                  {canEdit ? <th scope="col" className="record-optional"><span className="visually-hidden">Actions</span></th> : null}
+                  {hasActions ? <th scope="col" className="record-optional"><span className="visually-hidden">Actions</span></th> : null}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row, index) => {
                   const key = keyOf(row)
-                  const open = canEdit && key !== null ? () => onOpen({ type: 'form', key, row }) : undefined
+                  const open = canUpdate && key !== null ? () => onOpen({ type: 'form', key, row }) : undefined
                   return (
                     <tr key={key ?? index} className={open ? 'record-row' : undefined} onClick={open}>
                       {view.columns.map((column, position) => {
                         const text = cell(row[column.name])
-                        const className = column.chip ? undefined : position === 0 ? 'record-first' : 'record-optional'
-                        const content = column.chip && text !== '' ? <span className="chip" data-value={text.toLowerCase()}>{text}</span> : text
+                        const className = column.chip ? 'record-status' : position === 0 ? 'record-first' : position === secondIndex ? 'record-second' : 'record-optional'
+                        const content = column.chip && text !== ''
+                          ? <span className="chip" data-value={text.toLowerCase()} data-tone={recordTone(column.tones, row[column.name])}>{text}</span>
+                          : column.avatar && text !== ''
+                            ? <span className="record-avatar-cell"><span className="record-avatar" aria-hidden="true">{recordInitials(text)}</span>{text}</span>
+                            : text
                         return (
                           <td key={column.name} className={className}>
                             {/* The first cell is the keyboard route into a record: the Open button sits in a column hidden on phones. */}
@@ -178,9 +216,9 @@ export function RecordList({ view, table, context, onOpen }: {
                           </td>
                         )
                       })}
-                      {canEdit ? (
+                      {hasActions ? (
                         <td className="record-optional" onClick={(event) => event.stopPropagation()}>
-                          {open && key !== null ? (
+                          {key !== null ? (
                             <div className="record-row-actions">
                               {confirming === key ? (
                                 <>
@@ -190,8 +228,9 @@ export function RecordList({ view, table, context, onOpen }: {
                                 </>
                               ) : (
                                 <>
-                                  <button className="button secondary" type="button" onClick={open}>Open</button>
-                                  <button className="button secondary" type="button" onClick={() => { setNotice(null); setConfirming(key) }}>Delete</button>
+                                  {open ? <button className="button secondary" type="button" onClick={open}>Edit</button> : null}
+                                  {canDelete ? <button className="button secondary" type="button" aria-haspopup="true" aria-expanded={menu === key} onClick={() => setMenu(menu === key ? null : key)}>More</button> : null}
+                                  {canDelete && menu === key ? <button className="button secondary" type="button" onClick={() => { setNotice(null); setMenu(null); setConfirming(key) }}>Delete</button> : null}
                                 </>
                               )}
                             </div>
@@ -206,11 +245,12 @@ export function RecordList({ view, table, context, onOpen }: {
           </div>
           <div className="record-footer">
             <p className="record-showing">
-              Showing {range.from}–{range.to}{total !== null ? ` of ${total}` : ''} {noun}
+              Showing {range.from} to {range.to}{total !== null ? ` of ${total}` : ''} entries
             </p>
             <p className="record-page-of">Page {page}{pages !== null ? ` of ${pages}` : ''}</p>
             {page > 1 || hasNext ? (
               <nav className="record-pager" aria-label="Pages">
+                <button className="button secondary" type="button" disabled={page <= 1} onClick={() => go(1)}>First</button>
                 <button className="button secondary" type="button" disabled={page <= 1} onClick={() => go(page - 1)}>Previous</button>
                 {pages !== null ? (
                   <ol className="record-pages">
@@ -230,6 +270,7 @@ export function RecordList({ view, table, context, onOpen }: {
                   </ol>
                 ) : null}
                 <button className="button secondary" type="button" disabled={!hasNext} onClick={() => go(page + 1)}>Next</button>
+                <button className="button secondary" type="button" disabled={!hasNext || pages === null} onClick={() => { if (pages !== null) go(pages) }}>Last</button>
               </nav>
             ) : null}
           </div>
