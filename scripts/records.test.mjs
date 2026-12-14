@@ -258,4 +258,8 @@ await assert.rejects(() => crud.get('../users', 1), /stable map names/)
 await assert.rejects(() => crud.update('products', '', {}), /record key/)
 await assert.rejects(() => crud.create('Bad-Name', {}), /stable map names/)
 assert.equal(calls.length, before)
+// Read-only booleans carry the lock; radio groups carry the id and the error/required ARIA wiring.
+assert.match(form, /\{field\.label\}\{marker\}\{lock\}\s*<\/label>/)
+assert.match(form, /role="radiogroup"[\s\S]{0,200}aria-invalid=\{common\['aria-invalid'\]\}/)
+assert.match(form, /className="record-radios"\s+id=\{id\}/)
 console.log('records ok')

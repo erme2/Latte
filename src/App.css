@@ -940,6 +940,8 @@
 .record-required { color: var(--color-danger); }
 .record-lock { margin-left: 6px; font-size: 12px; }
 .record-field[data-readonly='true'] input, .record-field[data-readonly='true'] textarea, .record-field[data-readonly='true'] select { color: var(--color-text-muted); background: var(--color-code-bg); cursor: not-allowed; }
+.record-field[data-readonly='true'] input[type='checkbox'] { background: transparent; opacity: 0.6; }
+.record-field[data-readonly='true'] label { color: var(--color-text-muted); }
 .record-field select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text-strong); background: var(--color-surface); font: inherit; box-sizing: border-box; }
 .record-field select[aria-invalid='true'] { border-color: var(--color-danger); }
 .record-radios { display: flex; flex-wrap: wrap; gap: 8px 20px; }

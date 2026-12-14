@@ -123,7 +123,7 @@ function RecordForm({ view, table, mode, context, onDone }: {
       control = (
         <label className={field.widget === 'toggle' ? 'record-toggle' : undefined} htmlFor={id}>
           <input {...common} type="checkbox" role={field.widget === 'toggle' ? 'switch' : undefined} checked={values[field.name] === true} onChange={(event) => set(event.target.checked)} />
-          {' '}{field.label}{marker}
+          {' '}{field.label}{marker}{lock}
         </label>
       )
     } else {
@@ -137,7 +137,16 @@ function RecordForm({ view, table, mode, context, onDone }: {
         )
       } else if (field.widget === 'radio') {
         input = (
-          <div className="record-radios" role="radiogroup" aria-labelledby={`${id}-label`}>
+          <div
+            className="record-radios"
+            id={id}
+            role="radiogroup"
+            tabIndex={-1}
+            aria-labelledby={`${id}-label`}
+            aria-invalid={common['aria-invalid']}
+            aria-required={common['aria-required']}
+            aria-describedby={common['aria-describedby']}
+          >
             {field.options.map((option) => (
               <label key={option.value} className="record-radio">
                 <input type="radio" name={field.name} value={option.value} checked={value === option.value} disabled={busy || field.readOnly} onChange={() => set(option.value)} />
