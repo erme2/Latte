@@ -2,12 +2,17 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   buildMapBody,
   buildMapEdit,
+  mapFieldWidths,
+  mapPaneErrorKey,
   mapSaveAllowed,
   mapSaveLosses,
+  mapTones,
+  mapWidgets,
   paneErrorCode,
   paneErrorStatus,
   type MapEdit,
   type MapFieldEdit,
+  type MapGroupEdit,
   type MapTableSummary,
   type TableMapResource,
 } from '@erme2/latte'
@@ -89,6 +94,9 @@ function move<T>(items: readonly T[], index: number, by: -1 | 1): T[] {
 
 type Loaded = { table: TableMapResource['attributes']; etag: string }
 
+// Inputs that show their own Pane or local message; any other error is listed before the buttons.
+const handledErrorKey = /^(columns|sort|description|sql_name|filters|page_size|max_page_size)$|^[a-z][a-z0-9_]*\.(validations\.\d+|sql_name|width|widget|options|tones)$|^groups\.\d+\.(description|layout)$/
+
 function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props['context']; onSaved: (loaded: Loaded) => void }) {
   const { table } = loaded
   const readOnly = table.system
@@ -118,7 +126,9 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
       await context.maps.saveTableMap(table.source, table.table, loaded.etag, body)
     } catch (error) {
       setFailure(saveFailureMessage(error))
-      setErrors(paneErrorCode(error) === 'validation_failed' ? paneFieldErrors(error) : {})
+      setErrors(paneErrorCode(error) === 'validation_failed'
+        ? Object.fromEntries(Object.entries(paneFieldErrors(error)).map(([path, message]) => [mapPaneErrorKey(path, body), message]))
+        : {})
       setBusy(false)
       return
     }
@@ -134,6 +144,9 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
 
   const fieldNames = edit.fields.map((field) => field.name)
   const available = fieldNames.filter((name) => !edit.columns.includes(name))
+  const filterChoices = fieldNames.filter((name) => !edit.filters.includes(name))
+  const patchGroup = (index: number, change: Partial<MapGroupEdit>) =>
+    patch({ groups: edit.groups.map((group, at) => (at === index ? { ...group, ...change } : group)) })
 
   return (
     <form className="record-form map-form" onSubmit={(event) => { void submit(event) }} noValidate aria-label={`Edit the map of ${table.table}`}>
@@ -184,7 +197,60 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
           </label>
           {errors.sort ? <small className="record-error" role="alert">{errors.sort}</small> : null}
         </div>
+        <ol className="map-columns" aria-label="List filters">
+          {edit.filters.map((name, index) => (
+            <li key={name}>
+              <span>Filter: {edit.fields.find((field) => field.name === name)?.label.trim() || name}</span>
+              <button className="button secondary" type="button" aria-label={`Move filter ${name} up`} disabled={index === 0} onClick={() => patch({ filters: move(edit.filters, index, -1) })}>Up</button>
+              <button className="button secondary" type="button" aria-label={`Move filter ${name} down`} disabled={index === edit.filters.length - 1} onClick={() => patch({ filters: move(edit.filters, index, 1) })}>Down</button>
+              <button className="button secondary" type="button" aria-label={`Remove filter ${name}`} onClick={() => patch({ filters: edit.filters.filter((filter) => filter !== name) })}>Remove</button>
+            </li>
+          ))}
+        </ol>
+        <div className="record-field">
+          <label htmlFor="map-add-filter">Add a filter</label>
+          <select id="map-add-filter" value="" onChange={(event) => { if (event.target.value) patch({ filters: [...edit.filters, event.target.value] }) }}>
+            <option value="">Choose a field</option>
+            {filterChoices.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <small>A filter needs options on the field, or a yes/no field.</small>
+          {errors.filters ? <small className="record-error" role="alert">{errors.filters}</small> : null}
+        </div>
+        <div className="record-field">
+          <label htmlFor="map-page-size">Page size (1 to 100)</label>
+          <input id="map-page-size" inputMode="numeric" value={edit.pageSize} aria-invalid={errors.page_size ? true : undefined} onChange={(event) => patch({ pageSize: event.target.value })} />
+          {errors.page_size ? <small className="record-error" role="alert">{errors.page_size}</small> : null}
+        </div>
+        <div className="record-field">
+          <label htmlFor="map-max-page-size">Largest page size (1 to 100)</label>
+          <input id="map-max-page-size" inputMode="numeric" value={edit.maxPageSize} aria-invalid={errors.max_page_size ? true : undefined} onChange={(event) => patch({ maxPageSize: event.target.value })} />
+          {errors.max_page_size ? <small className="record-error" role="alert">{errors.max_page_size}</small> : null}
+        </div>
       </fieldset>
+
+      {edit.groups.length > 0 ? (
+        <fieldset disabled={readOnly || busy}>
+          <legend>Form sections</legend>
+          {edit.groups.map((group, index) => (
+            <div className="map-field" key={`${group.label}-${index}`}>
+              <strong>{group.label || `Section ${index + 1}`}</strong>
+              <div className="record-field">
+                <label htmlFor={`map-group-${index}-description`}>{group.label || `Section ${index + 1}`} description</label>
+                <input id={`map-group-${index}-description`} value={group.description} aria-invalid={errors[`groups.${index}.description`] ? true : undefined} onChange={(event) => patchGroup(index, { description: event.target.value })} />
+                {errors[`groups.${index}.description`] ? <small className="record-error" role="alert">{errors[`groups.${index}.description`]}</small> : null}
+              </div>
+              <div className="record-field">
+                <label htmlFor={`map-group-${index}-layout`}>{group.label || `Section ${index + 1}`} layout</label>
+                <select id={`map-group-${index}-layout`} value={group.layout} onChange={(event) => patchGroup(index, { layout: event.target.value === 'horizontal' ? 'horizontal' : 'vertical' })}>
+                  <option value="vertical">Vertical</option>
+                  <option value="horizontal">Horizontal</option>
+                </select>
+                {errors[`groups.${index}.layout`] ? <small className="record-error" role="alert">{errors[`groups.${index}.layout`]}</small> : null}
+              </div>
+            </div>
+          ))}
+        </fieldset>
+      ) : null}
 
       <h3>Fields</h3>
       <p><small>The order here is the order of the form.</small></p>
@@ -213,6 +279,62 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
                 <input id={`${id}-hidden`} type="checkbox" checked={field.hidden} onChange={(event) => patchField(index, { hidden: event.target.checked })} />
                 {' '}Hidden from the form
               </label>
+            </div>
+            <div className="record-field">
+              <label htmlFor={`${id}-width`}>Width in the form</label>
+              <select id={`${id}-width`} value={field.width} aria-invalid={errors[`${field.name}.width`] ? true : undefined} onChange={(event) => patchField(index, { width: event.target.value })}>
+                <option value="">Full (default)</option>
+                {mapFieldWidths.map((width) => <option key={width} value={width}>{width}</option>)}
+              </select>
+              {errors[`${field.name}.width`] ? <small className="record-error" role="alert">{errors[`${field.name}.width`]}</small> : null}
+            </div>
+            <div className="record-field">
+              <label htmlFor={`${id}-widget`}>Widget</label>
+              <select id={`${id}-widget`} value={field.widget} aria-invalid={errors[`${field.name}.widget`] ? true : undefined} onChange={(event) => patchField(index, { widget: event.target.value })}>
+                <option value="">Default for the type</option>
+                {/* A widget the map names that Latte does not offer stays selectable so a save keeps it. */}
+                {[...mapWidgets, ...(field.widget !== '' && !(mapWidgets as readonly string[]).includes(field.widget) ? [field.widget] : [])]
+                  .map((widget) => <option key={widget} value={widget}>{widget}</option>)}
+              </select>
+              {errors[`${field.name}.widget`] ? <small className="record-error" role="alert">{errors[`${field.name}.widget`]}</small> : null}
+            </div>
+            <div className="map-rule" role="group" aria-label={`${field.name} options`}>
+              <strong>Options</strong>
+              {field.options.map((option, at) => {
+                const set = (change: Partial<MapFieldEdit['options'][number]>) =>
+                  patchField(index, { options: field.options.map((item, position) => (position === at ? { ...item, ...change } : item)) })
+                return (
+                  <div key={at}>
+                    <label htmlFor={`${id}-option-${at}-value`}>{field.name} option {at + 1} value</label>
+                    <input id={`${id}-option-${at}-value`} value={option.value} onChange={(event) => set({ value: event.target.value })} />
+                    <label htmlFor={`${id}-option-${at}-label`}>{field.name} option {at + 1} label</label>
+                    <input id={`${id}-option-${at}-label`} value={option.label} onChange={(event) => set({ label: event.target.value })} />
+                    <button className="button secondary" type="button" onClick={() => patchField(index, { options: field.options.filter((_, position) => position !== at) })}>Remove option {at + 1}</button>
+                  </div>
+                )
+              })}
+              <button className="button secondary" type="button" onClick={() => patchField(index, { options: [...field.options, { value: '', label: '' }] })}>Add an option to {field.name}</button>
+              {errors[`${field.name}.options`] ? <small className="record-error" role="alert">{errors[`${field.name}.options`]}</small> : null}
+            </div>
+            <div className="map-rule" role="group" aria-label={`${field.name} tones`}>
+              <strong>Tones</strong>
+              {field.tones.map((row, at) => {
+                const set = (change: Partial<MapFieldEdit['tones'][number]>) =>
+                  patchField(index, { tones: field.tones.map((item, position) => (position === at ? { ...item, ...change } : item)) })
+                return (
+                  <div key={at}>
+                    <label htmlFor={`${id}-tone-${at}-value`}>{field.name} tone {at + 1} value</label>
+                    <input id={`${id}-tone-${at}-value`} value={row.value} onChange={(event) => set({ value: event.target.value })} />
+                    <label htmlFor={`${id}-tone-${at}-tone`}>{field.name} tone {at + 1} colour</label>
+                    <select id={`${id}-tone-${at}-tone`} value={row.tone} onChange={(event) => set({ tone: event.target.value })}>
+                      {mapTones.map((tone) => <option key={tone} value={tone}>{tone}</option>)}
+                    </select>
+                    <button className="button secondary" type="button" onClick={() => patchField(index, { tones: field.tones.filter((_, position) => position !== at) })}>Remove tone {at + 1}</button>
+                  </div>
+                )
+              })}
+              <button className="button secondary" type="button" onClick={() => patchField(index, { tones: [...field.tones, { value: '', tone: 'neutral' }] })}>Add a tone to {field.name}</button>
+              {errors[`${field.name}.tones`] ? <small className="record-error" role="alert">{errors[`${field.name}.tones`]}</small> : null}
             </div>
             {field.validations.map((rule, at) => {
               const key = `${field.name}.validations.${at}`
@@ -247,7 +369,7 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
         )
       })}
 
-      {Object.entries(errors).filter(([path]) => !/^(columns|sort|description|sql_name)$/.test(path) && !/^[a-z][a-z0-9_]*\.(validations\.\d+|sql_name)$/.test(path)).map(([path, message]) => (
+      {Object.entries(errors).filter(([path]) => !handledErrorKey.test(path)).map(([path, message]) => (
         <small className="record-error" role="alert" key={path}>{path}: {message}</small>
       ))}
       {readOnly ? null : (

@@ -29,7 +29,8 @@ export type MapPublicSetting = { key: string; type: string; value: unknown }
 export type MapTableUi = {
   label?: string
   description?: string
-  list?: { columns?: string[]; default_sort?: string; filters?: string[]; page_size?: number; [key: string]: unknown }
+  list?: { columns?: string[]; default_sort?: string; filters?: string[]; page_size?: number; max_page_size?: number; [key: string]: unknown }
+  groups?: { label?: string; fields?: string[]; description?: string; layout?: string; [key: string]: unknown }[]
   dashboard?: MapTableDashboard
   [key: string]: unknown
 }
@@ -156,7 +157,19 @@ export type MapFieldEdit = {
   sqlName: string
   /** Only `max`, `min` and `email` are edited; other rules (`unique`, `exists`) stay as they are. */
   validations: { rule: 'max' | 'min' | 'email'; value: string; message: string }[]
+  /** `ui.width`: '' (not set, full), `full`, `half` or `third`. */
+  width: string
+  /** `ui.widget`: '' for the type's default. */
+  widget: string
+  /** `ui.options` rows, for `select` and `radio` widgets and list filters. `original` is the value of a row that was
+   * read from the map: Pane tells `1` and `"1"` apart, the text in the input can't. */
+  options: { value: string; label: string; original?: string | number | boolean }[]
+  /** `ui.tones` rows (value to tone), for the `status` widget. */
+  tones: { value: string; tone: string }[]
 }
+
+/** A form section of `ui.groups`: its title and fields are kept; description and layout are edited. */
+export type MapGroupEdit = { label: string; description: string; layout: 'vertical' | 'horizontal' }
 
 export type MapEdit = {
   label: string
@@ -171,6 +184,13 @@ export type MapEdit = {
   /** Field name, or '' for none. */
   sortField: string
   sortDescending: boolean
+  /** `ui.list.filters`: field names, in order. */
+  filters: string[]
+  /** `ui.list.page_size` and `ui.list.max_page_size` (1 to 100), '' when not set. */
+  pageSize: string
+  maxPageSize: string
+  /** `ui.groups`, in order. */
+  groups: MapGroupEdit[]
   /** Every field of the map, in form order. */
   fields: MapFieldEdit[]
 }
@@ -200,6 +220,22 @@ export function mapSaveAllowed(override: boolean): boolean {
 
 const editableRules = ['max', 'min', 'email'] as const
 
+export const mapFieldWidths = ['full', 'half', 'third'] as const
+export const mapTones = ['success', 'warning', 'danger', 'neutral'] as const
+/** The widgets Latte draws; a map may name others, which Latte ignores. */
+export const mapWidgets = ['text', 'textarea', 'select', 'radio', 'toggle', 'status', 'avatar'] as const
+export const mapOptionsMax = 100
+export const mapTonesMax = 50
+const mapTextMax = 255
+
+function scalarText(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
+}
+
+function pageSizeText(value: unknown): string {
+  return typeof value === 'number' && Number.isInteger(value) ? String(value) : ''
+}
+
 /** The starting values of the maps editor, from a table's map. */
 export function buildMapEdit(table: TableMapResource['attributes']): MapEdit {
   const fields = table.fields.filter((field) => isMapName(field.name))
@@ -216,12 +252,28 @@ export function buildMapEdit(table: TableMapResource['attributes']): MapEdit {
       : [],
     sortField: names.has(sortName) ? sortName : '',
     sortDescending: names.has(sortName) && rawSort.startsWith('-'),
+    filters: Array.isArray(table.ui?.list?.filters)
+      ? table.ui.list.filters.filter((name): name is string => typeof name === 'string' && names.has(name))
+      : [],
+    pageSize: pageSizeText(table.ui?.list?.page_size),
+    maxPageSize: pageSizeText(table.ui?.list?.max_page_size),
+    groups: (Array.isArray(table.ui?.groups) ? table.ui.groups : []).map((group) => ({
+      label: typeof group?.label === 'string' ? group.label : '',
+      description: typeof group?.description === 'string' ? group.description : '',
+      layout: group?.layout === 'horizontal' ? 'horizontal' : 'vertical',
+    })),
     fields: fields.map((field) => ({
       name: field.name,
       label: field.ui?.label ?? '',
       help: typeof field.ui?.help === 'string' ? field.ui.help : '',
       hidden: field.ui?.hidden === true,
       sqlName: '',
+      width: typeof field.ui?.width === 'string' ? field.ui.width : '',
+      widget: typeof field.ui?.widget === 'string' ? field.ui.widget : '',
+      options: (Array.isArray(field.ui?.options) ? field.ui.options : []).flatMap((option) =>
+        (option && scalarText(option.value) !== '' ? [{ value: scalarText(option.value), label: typeof option.label === 'string' ? option.label : '', original: option.value as string | number | boolean }] : [])),
+      tones: Object.entries(field.ui?.tones && typeof field.ui.tones === 'object' ? field.ui.tones : {}).flatMap(([value, tone]) =>
+        (typeof tone === 'string' ? [{ value, tone }] : [])),
       validations: field.validations.flatMap((rule) =>
         (editableRules as readonly string[]).includes(rule.rule)
           ? [{ rule: rule.rule, value: rule.value === undefined || rule.value === null ? '' : String(rule.value), message: rule.message ?? '' }]
@@ -279,6 +331,15 @@ export function buildMapBody(
     let ui = withKey(field.ui, 'label', item.label.trim())
     ui = withKey(ui, 'help', item.help.trim())
     ui = withKey(ui, 'hidden', item.hidden)
+    ui = withKey(ui, 'widget', item.widget.trim())
+
+    if (item.width !== '' && !(mapFieldWidths as readonly string[]).includes(item.width)) errors[`${item.name}.width`] = 'Choose full, half or third.'
+    else ui = withKey(ui, 'width', item.width)
+
+    const options = fieldOptions(field, item, errors)
+    if (options !== undefined) ui = withKey(ui, 'options', options.length > 0 ? options : null)
+    const tones = fieldTones(item, errors)
+    if (tones !== undefined) ui = withKey(ui, 'tones', Object.keys(tones).length > 0 ? tones : null)
     // Pane reads `computed` as a boolean but only accepts an object or null on save: the definition is not readable, so it is not sent.
     const columnName = item.sqlName.trim()
     if (columnName !== '' && !mapNamePattern.test(columnName)) errors[`${item.name}.sql_name`] = 'Use lowercase letters, digits and underscores.'
@@ -291,12 +352,110 @@ export function buildMapBody(
   else delete list.columns
   if (edit.sortField !== '') list.default_sort = `${edit.sortDescending ? '-' : ''}${edit.sortField}`
   else delete list.default_sort
+
+  if (edit.filters.some((name) => !known.has(name))) errors.filters = 'A filter must be one of the fields.'
+  else if (new Set(edit.filters).size !== edit.filters.length) errors.filters = 'A filter can be shown only once.'
+  if (edit.filters.length > 0) list.filters = edit.filters
+  else delete list.filters
+
+  const pageSize = pageSizeValue(edit.pageSize)
+  const maxPageSize = pageSizeValue(edit.maxPageSize)
+  if (pageSize === null) errors.page_size = 'Enter a whole number from 1 to 100.'
+  else if (pageSize === undefined) delete list.page_size
+  else list.page_size = pageSize
+  if (maxPageSize === null) errors.max_page_size = 'Enter a whole number from 1 to 100.'
+  else if (maxPageSize === undefined) delete list.max_page_size
+  else {
+    list.max_page_size = maxPageSize
+    if (typeof pageSize === 'number' && maxPageSize < pageSize) errors.max_page_size = 'The largest page size cannot be below the page size.'
+  }
   ui = withKey(ui, 'list', Object.keys(list).length > 0 ? list : null)
+
+  const originalGroups = Array.isArray(table.ui?.groups) ? table.ui.groups : []
+  if (originalGroups.length > 0) {
+    const groups = originalGroups.map((group, index) => {
+      const item = edit.groups[index]
+      if (!item) return group
+      const next: Record<string, unknown> = { ...group }
+      const description = item.description.trim()
+      if (description.length > mapTextMax) errors[`groups.${index}.description`] = `Use at most ${mapTextMax} characters.`
+      if (description !== '') next.description = description
+      else delete next.description
+      if (item.layout === 'horizontal') next.layout = 'horizontal'
+      else delete next.layout
+      return next
+    })
+    ui = withKey(ui, 'groups', groups)
+  }
 
   const sqlName = edit.sqlName.trim()
   if (sqlName !== '' && !mapNamePattern.test(sqlName)) errors.sql_name = 'Use lowercase letters, digits and underscores.'
 
   return { body: { ...(sqlName !== '' ? { sql_name: sqlName } : {}), description: edit.description.trim() || null, ui, fields }, errors }
+}
+
+// '' is not set (undefined), a whole number from 1 to 100 is that number, anything else is null (an error).
+function pageSizeValue(text: string): number | null | undefined {
+  const trimmed = text.trim()
+  if (trimmed === '') return undefined
+  const value = Number(trimmed)
+  return Number.isInteger(value) && value >= 1 && value <= 100 ? value : null
+}
+
+// The `ui.options` to send, or undefined (and an error) when the rows are not valid. A row left empty is dropped;
+// a row whose value was not changed keeps it as read, otherwise a number field gets a number and any other field text.
+function fieldOptions(field: MapField, item: MapFieldEdit, errors: Record<string, string>): { value: unknown; label: string }[] | undefined {
+  const key = `${item.name}.options`
+  const rows = item.options.filter((row) => row.value.trim() !== '' || row.label.trim() !== '')
+  if (rows.length > mapOptionsMax) { errors[key] = `Use at most ${mapOptionsMax} options.`; return undefined }
+  if (rows.some((row) => row.value.trim() === '')) { errors[key] = 'Every option needs a value.'; return undefined }
+  if (rows.some((row) => row.label.trim() === '')) { errors[key] = 'Every option needs a label.'; return undefined }
+  if (rows.some((row) => row.label.trim().length > mapTextMax)) { errors[key] = `A label can have at most ${mapTextMax} characters.`; return undefined }
+
+  const result: { value: unknown; label: string }[] = []
+  // Unchanged rows are compared as Pane does, type included. A new or changed row may not repeat another row's text.
+  const seen = new Set<string>()
+  const changedTexts: string[] = []
+  for (const row of rows) {
+    const text = row.value.trim()
+    const unchanged = row.original !== undefined && scalarText(row.original).trim() === text
+    let value: unknown = unchanged ? row.original : text
+    if (!unchanged && field.type === 'number') {
+      value = Number(text)
+      if (!Number.isFinite(value as number)) { errors[key] = 'A number field needs numbers as option values.'; return undefined }
+    }
+    if (!unchanged) changedTexts.push(text)
+    seen.add(`${typeof value}:${String(value)}`)
+    result.push({ value, label: row.label.trim() })
+  }
+  const repeated = changedTexts.some((text) => rows.filter((row) => row.value.trim() === text).length > 1)
+  if (repeated || seen.size !== rows.length) { errors[key] = 'Option values must be different.'; return undefined }
+  return result
+}
+
+// The `ui.tones` to send (value to tone), or undefined (and an error) when the rows are not valid.
+function fieldTones(item: MapFieldEdit, errors: Record<string, string>): Record<string, string> | undefined {
+  const key = `${item.name}.tones`
+  const rows = item.tones.filter((row) => row.value.trim() !== '')
+  if (rows.length > mapTonesMax) { errors[key] = `Use at most ${mapTonesMax} tones.`; return undefined }
+  if (rows.some((row) => !(mapTones as readonly string[]).includes(row.tone))) { errors[key] = 'Choose success, warning, danger or neutral for every value.'; return undefined }
+  if (new Set(rows.map((row) => row.value.trim())).size !== rows.length) { errors[key] = 'Each value can have one tone.'; return undefined }
+  return Object.fromEntries(rows.map((row) => [row.value.trim(), row.tone]))
+}
+
+/**
+ * Turns the path of a Pane `422 validation_failed` field (`ui.list.filters`, `fields.2.ui.width`, `ui.groups.0.layout`)
+ * into the key `buildMapBody` uses for the same input, so the message shows at that input. `body` is the map that was sent
+ * (its fields are in the editor's order). A path that has no input of its own is returned as it is.
+ */
+export function mapPaneErrorKey(path: string, body: TableMapBody): string {
+  const list = /^ui\.list\.(filters|page_size|max_page_size)(\.|$)/.exec(path)
+  if (list) return list[1]
+  const group = /^ui\.groups\.(\d+)\.(description|layout)(\.|$)/.exec(path)
+  if (group) return `groups.${group[1]}.${group[2]}`
+  const field = /^fields\.(\d+)\.ui\.(width|widget|options|tones)(\.|$)/.exec(path)
+  const name = field ? body.fields[Number(field[1])]?.name : undefined
+  return field && name ? `${name}.${field[2]}` : path
 }
 
 export type MapsShellMenuItem = {
