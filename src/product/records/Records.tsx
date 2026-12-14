@@ -33,6 +33,7 @@ function RecordForm({ view, table, mode, context, onDone }: {
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmLeave, setConfirmLeave] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [focusTick, setFocusTick] = useState(0)
   const formRef = useRef<HTMLFormElement>(null)
   const initial = useRef(values)
@@ -85,6 +86,22 @@ function RecordForm({ view, table, mode, context, onDone }: {
     else sections.push({ title: field.group, fields: [field] })
   }
   const heading = `${editing ? 'Edit' : 'New'} ${view.title}`
+  const first = view.fields.find((field) => !field.readOnly && field.input !== 'checkbox')
+  const recordName = mode.row && first ? String(mode.row[first.name] ?? '') : ''
+
+  async function remove() {
+    if (mode.key === null) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      await crud.remove(table, mode.key)
+      onDone()
+    } catch {
+      setFailure('Pane could not delete the record. Try again.')
+      setBusy(false)
+      setConfirmDelete(false)
+    }
+  }
 
   const renderField = (field: (typeof shown)[number]) => {
     const id = `field-${table}-${field.name}`
@@ -94,26 +111,56 @@ function RecordForm({ view, table, mode, context, onDone }: {
       name: field.name,
       disabled: busy || field.readOnly,
       'aria-invalid': error ? true : undefined,
+      'aria-required': field.required ? true : undefined,
       'aria-describedby': error ? `${id}-error` : field.help ? `${id}-help` : undefined,
     }
-    const set = (value: string | boolean) => setValues((previous) => ({ ...previous, [field.name]: value }))
+    const set = (next: string | boolean) => setValues((previous) => ({ ...previous, [field.name]: next }))
+    const value = String(values[field.name] ?? '')
+    const marker = field.required ? <span className="record-required" aria-hidden="true"> *</span> : null
+    const lock = field.readOnly ? <span className="record-lock" role="img" aria-label="Read-only">🔒</span> : null
+    let control
+    if (field.input === 'checkbox') {
+      control = (
+        <label className={field.widget === 'toggle' ? 'record-toggle' : undefined} htmlFor={id}>
+          <input {...common} type="checkbox" role={field.widget === 'toggle' ? 'switch' : undefined} checked={values[field.name] === true} onChange={(event) => set(event.target.checked)} />
+          {' '}{field.label}{marker}
+        </label>
+      )
+    } else {
+      let input
+      if (field.widget === 'select') {
+        input = (
+          <select {...common} value={value} onChange={(event) => set(event.target.value)}>
+            {!field.required || value === '' ? <option value="">Select…</option> : null}
+            {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        )
+      } else if (field.widget === 'radio') {
+        input = (
+          <div className="record-radios" role="radiogroup" aria-labelledby={`${id}-label`}>
+            {field.options.map((option) => (
+              <label key={option.value} className="record-radio">
+                <input type="radio" name={field.name} value={option.value} checked={value === option.value} disabled={busy || field.readOnly} onChange={() => set(option.value)} />
+                {' '}{option.label}
+              </label>
+            ))}
+          </div>
+        )
+      } else if (field.input === 'textarea' || field.input === 'json') {
+        input = <textarea {...common} rows={field.input === 'json' ? 6 : 4} value={value} onChange={(event) => set(event.target.value)} />
+      } else {
+        input = <input {...common} type={field.input} value={value} onChange={(event) => set(event.target.value)} />
+      }
+      control = (
+        <>
+          <label id={`${id}-label`} htmlFor={field.widget === 'radio' ? undefined : id}>{field.label}{marker}{lock}</label>
+          {input}
+        </>
+      )
+    }
     return (
-      <div className="record-field" key={field.name} data-input={field.input}>
-        {field.input === 'checkbox' ? (
-          <label htmlFor={id}>
-            <input {...common} type="checkbox" checked={values[field.name] === true} onChange={(event) => set(event.target.checked)} />
-            {' '}{field.label}
-          </label>
-        ) : (
-          <>
-            <label htmlFor={id}>{field.label}</label>
-            {field.input === 'textarea' || field.input === 'json' ? (
-              <textarea {...common} rows={field.input === 'json' ? 6 : 4} value={String(values[field.name] ?? '')} onChange={(event) => set(event.target.value)} />
-            ) : (
-              <input {...common} type={field.input} value={String(values[field.name] ?? '')} onChange={(event) => set(event.target.value)} />
-            )}
-          </>
-        )}
+      <div className="record-field" key={field.name} data-input={field.input} data-width={field.width} data-readonly={field.readOnly ? 'true' : undefined}>
+        {control}
         {field.help && !error ? <small id={`${id}-help`}>{field.help}</small> : null}
         {error ? <small className="record-error" id={`${id}-error`} role="alert">{error}</small> : null}
       </div>
@@ -128,7 +175,19 @@ function RecordForm({ view, table, mode, context, onDone }: {
         </button>,
         backSlot,
       ) : null}
-      <h2 className="record-heading">{heading}</h2>
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <a href="/dashboard">Home</a>
+        <span aria-hidden="true"> › </span>
+        <a href="/records">All tables</a>
+        <span aria-hidden="true"> › </span>
+        <button className="record-link" type="button" disabled={busy} onClick={leave}>{view.title}</button>
+        <span aria-hidden="true"> › </span>
+        <span aria-current="page">{editing ? recordName || `#${mode.key}` : 'New record'}</span>
+      </nav>
+      <div className="record-titlebar">
+        <h2 className="record-heading">{editing && recordName ? recordName : heading}</h2>
+        {editing ? <span className="record-id">Record #{mode.key}</span> : null}
+      </div>
       <form
         ref={formRef}
         className="record-form"
@@ -136,12 +195,20 @@ function RecordForm({ view, table, mode, context, onDone }: {
         noValidate
         aria-label={`${heading} record`}
       >
-        {sections.map((section, index) => (
-          <fieldset className="record-section" key={section.title ?? `section-${index}`} disabled={busy}>
-            {section.title ? <legend>{section.title}</legend> : null}
-            {section.fields.map(renderField)}
-          </fieldset>
-        ))}
+        {sections.map((section, index) => {
+          const settings = section.title ? view.groups[section.title] : undefined
+          return (
+            <fieldset className="record-section" data-layout={settings?.layout ?? 'vertical'} key={section.title ?? `section-${index}`} disabled={busy}>
+              {section.title ? (
+                <div className="record-section-head">
+                  <legend>{section.title}</legend>
+                  {settings?.description ? <p>{settings.description}</p> : null}
+                </div>
+              ) : null}
+              <div className="record-fields">{section.fields.map(renderField)}</div>
+            </fieldset>
+          )
+        })}
         {failure ? <p className="record-error" role="alert">{failure}</p> : null}
         {confirmLeave ? (
           <div className="record-confirm" role="alertdialog" aria-label="Discard changes">
@@ -149,10 +216,17 @@ function RecordForm({ view, table, mode, context, onDone }: {
             <button className="button danger" type="button" onClick={onDone}>Discard changes</button>
             <button className="button secondary" type="button" onClick={() => setConfirmLeave(false)}>Keep editing</button>
           </div>
+        ) : confirmDelete ? (
+          <div className="record-confirm" role="alertdialog" aria-label="Delete record">
+            <span>Delete this record?</span>
+            <button className="button danger" type="button" disabled={busy} onClick={() => { void remove() }}>Confirm delete</button>
+            <button className="button secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>
+          </div>
         ) : (
           <div className="record-actions">
             <button className="button" type="submit" disabled={busy}>{editing ? 'Save changes' : 'Create record'}</button>
             <button className="button secondary" type="button" disabled={busy} onClick={leave}>Cancel</button>
+            {editing ? <button className="button danger record-delete" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete</button> : null}
           </div>
         )}
       </form>

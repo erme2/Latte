@@ -24,9 +24,9 @@ assert.deepEqual(view.columns.map((column) => column.name), ['name', 'price', 's
 assert.equal(view.columns[0].label, 'Product name')
 assert.deepEqual(view.sort, { name: 'created_at', order: 'desc' })
 // Hidden and computed fields are not editable; the primary key is read-only.
-assert.deepEqual(view.fields.map((field) => field.name), ['id', 'name', 'price', 'contact', 'notes', 'available', 'tags'])
+assert.deepEqual(view.fields.map((field) => field.name), ['id', 'name', 'price', 'contact', 'notes', 'available', 'tags', 'created_at'])
 const inputs = Object.fromEntries(view.fields.map((field) => [field.name, field.input]))
-assert.deepEqual(inputs, { id: 'number', name: 'text', price: 'number', contact: 'email', notes: 'textarea', available: 'checkbox', tags: 'json' })
+assert.deepEqual(inputs, { id: 'number', name: 'text', price: 'number', contact: 'email', notes: 'textarea', available: 'checkbox', tags: 'json', created_at: 'date' })
 assert.equal(view.fields.find((field) => field.name === 'id').readOnly, true)
 assert.equal(view.fields.find((field) => field.name === 'name').help, 'Up to 12 characters')
 
@@ -124,6 +124,56 @@ const ungroupedCount = grouped.fields.filter((item) => item.group === null).leng
 assert.ok(grouped.fields.slice(0, ungroupedCount).every((item) => item.group === null))
 assert.ok(view.fields.every((item) => item.group === null))
 const form = readFileSync('src/product/records/Records.tsx', 'utf8')
+
+// The form to the records design (Latte#112): layout, widths, widgets, required and read-only fields.
+const byName = (items) => Object.fromEntries(items.fields.map((item) => [item.name, item]))
+const designed = byName(buildRecordView({
+  ...map,
+  ui: { ...map.ui, groups: [
+    { label: 'Details', description: ' About the product ', layout: 'horizontal', fields: ['name', 'price'] },
+    { label: 'Stock', layout: 'sideways', fields: ['available'] },
+  ] },
+  fields: map.fields.map((item) => {
+    const ui = { ...item.ui }
+    if (item.name === 'name') ui.width = 'half'
+    if (item.name === 'price') ui.width = 'third'
+    if (item.name === 'contact') ui.width = 'huge'
+    if (item.name === 'notes') { ui.widget = 'select'; ui.options = [{ value: 'a', label: 'Alpha' }, { value: 2 }, { value: {} }, null] }
+    if (item.name === 'available') ui.widget = 'toggle'
+    return { ...item, ui }
+  }),
+}))
+assert.deepEqual([designed.name.width, designed.price.width, designed.contact.width, designed.notes.width], ['half', 'third', 'full', 'full'])
+assert.equal(designed.notes.widget, 'select')
+assert.deepEqual(designed.notes.options, [{ value: 'a', label: 'Alpha' }, { value: '2', label: '2' }])
+assert.equal(designed.available.widget, 'toggle')
+assert.equal(designed.available.input, 'checkbox')
+// A select or radio without options falls back to the plain input.
+assert.equal(byName(buildRecordView({ ...map, fields: map.fields.map((item) => (item.name === 'notes' ? { ...item, ui: { widget: 'radio' } } : item)) })).notes.widget, null)
+// Required: not nullable, not the key, not computed. Read-only: the key and computed fields.
+assert.deepEqual(['name', 'price', 'id', 'created_at'].map((key) => designed[key].required), [true, false, false, false])
+assert.deepEqual(['id', 'created_at', 'name'].map((key) => designed[key].readOnly), [true, true, false])
+assert.equal(designed.created_at.computed, true)
+assert.equal(recordFormBody(Object.values(designed), { name: 'Tea', created_at: 'x', id: '1' }).body.created_at, undefined)
+const designedView = buildRecordView({ ...map, ui: { groups: [
+  { label: 'Details', description: ' About the product ', layout: 'horizontal', fields: ['name'] },
+  { label: 'Stock', layout: 'sideways', fields: ['available'] },
+  { label: 'Details', description: 'dup', fields: [] },
+] } })
+assert.deepEqual(designedView.groups, {
+  Details: { description: 'About the product', layout: 'horizontal' },
+  Stock: { description: null, layout: 'vertical' },
+})
+assert.deepEqual(view.groups, {})
+assert.match(form, /data-layout=\{settings\?\.layout \?\? 'vertical'\}/)
+assert.match(form, /data-width=\{field\.width\}/)
+assert.match(form, /aria-label="Breadcrumb"/)
+assert.match(form, /Record #\{mode\.key\}/)
+assert.match(form, />Delete<\/button>/)
+assert.match(form, /Delete this record\?/)
+assert.match(form, /crud\.remove\(table, mode\.key\)/)
+assert.match(css, /\.record-section\[data-layout='horizontal'\] \{ grid-template-columns: 160px/)
+assert.match(css, /\.record-field\[data-width='half'\]/)
 assert.match(form, /<fieldset className="record-section"/)
 assert.match(form, /<legend>\{section\.title\}<\/legend>/)
 assert.match(form, /Discard your unsaved changes\?/)

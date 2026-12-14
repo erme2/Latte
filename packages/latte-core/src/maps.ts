@@ -43,6 +43,8 @@ export type MapFieldUi = {
   widget?: string
   help?: string
   hidden?: boolean
+  width?: string
+  options?: { value: unknown; label?: string }[]
   [key: string]: unknown
 }
 
@@ -388,6 +390,16 @@ export type RecordFormField = {
   /** For a `json` input: Pane's `array` type takes a native array, its `json` type a JSON string. */
   wire: 'array' | 'json' | null
   readOnly: boolean
+  /** Shown but not editable because Pane computes it (on edit, with a lock). */
+  computed: boolean
+  /** `nullable: false` on the map: the label gets a `*`. */
+  required: boolean
+  /** Grid width in a vertical section: `ui.width` (`full`, `half`, `third`; full when unset). */
+  width: 'full' | 'half' | 'third'
+  /** Choices from `ui.options`, for a `select` or `radio` widget. */
+  options: { value: string; label: string }[]
+  /** How the field is drawn when it is a choice or a boolean; null for a plain input. */
+  widget: 'select' | 'radio' | 'toggle' | null
   /** The form section the field belongs to (its `label` in the table's `ui.groups`); null when ungrouped. */
   group: string | null
 }
@@ -399,15 +411,20 @@ export type RecordView = {
   columns: { name: string; label: string; sortable: boolean; chip: boolean }[]
   sort: { name: string; order: 'asc' | 'desc' } | null
   fields: RecordFormField[]
+  /** Section settings by group label (`ui.groups` `description` and `layout`). */
+  groups: Record<string, RecordFormGroup>
 }
+
+export type RecordFormGroup = { description: string | null; layout: 'vertical' | 'horizontal' }
 
 const listColumnsMax = 6
 
 /**
  * The generic list and edit view of one table, from its map: the columns (`ui.list.columns`,
  * else the first visible fields), the default sort (`ui.list.default_sort`, `-name` for descending)
- * and the form fields with their input kind. Hidden and computed fields are left out of the
- * form; the primary key is shown read-only on edit and left out on create (Pane assigns it).
+ * and the form fields with their input kind, widget, width and required marker. Hidden fields
+ * are left out of the form; the primary key and computed fields are shown read-only on edit and
+ * left out on create (Pane assigns them).
  */
 export function buildRecordView(table: TableMapResource['attributes']): RecordView {
   const fields = table.fields.filter((field) => isMapName(field.name))
@@ -442,6 +459,37 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
     }
   }
 
+  const widths = ['full', 'half', 'third'] as const
+  const options = (field: MapField): RecordFormField['options'] => (Array.isArray(field.ui?.options)
+    ? field.ui.options.flatMap((option) => (option && ['string', 'number', 'boolean'].includes(typeof option.value)
+      ? [{ value: String(option.value), label: typeof option.label === 'string' && option.label.trim() !== '' ? option.label.trim() : String(option.value) }]
+      : []))
+    : [])
+  const widgetOf = (field: MapField, choices: RecordFormField['options']): RecordFormField['widget'] => {
+    const widget = field.ui?.widget
+    if (field.type === 'boolean') return widget === 'toggle' ? 'toggle' : null
+    if (choices.length > 0 && (widget === 'select' || widget === 'radio')) return widget
+    return null
+  }
+  const formField = (field: MapField): RecordFormField => {
+    const choices = options(field)
+    const widget = widgetOf(field, choices)
+    return {
+      name: field.name,
+      label: label(field),
+      help: typeof field.ui?.help === 'string' ? field.ui.help : null,
+      input: input(field),
+      wire: (field.type === 'array' ? 'array' : field.type === 'json' ? 'json' : null) as RecordFormField['wire'],
+      readOnly: field.primary || field.computed,
+      computed: field.computed,
+      required: !field.nullable && !field.primary && !field.computed,
+      width: widths.find((width) => width === field.ui?.width) ?? 'full',
+      options: widget === 'select' || widget === 'radio' ? choices : [],
+      widget,
+      group: null as string | null,
+    }
+  }
+
   return {
     title: table.ui?.label?.trim() || table.table,
     primaryKey: primary?.name ?? null,
@@ -451,21 +499,23 @@ export function buildRecordView(table: TableMapResource['attributes']): RecordVi
       return { name: field.name, label: label(field), sortable: field.sortable, chip }
     }),
     sort: sortField ? { name: sortField.name, order: rawSort.startsWith('-') ? 'desc' : 'asc' } : null,
-    fields: orderByGroups(
-      visible
-        .filter((field) => !field.computed)
-        .map((field) => ({
-          name: field.name,
-          label: label(field),
-          help: typeof field.ui?.help === 'string' ? field.ui.help : null,
-          input: input(field),
-          wire: (field.type === 'array' ? 'array' : field.type === 'json' ? 'json' : null) as RecordFormField['wire'],
-          readOnly: field.primary,
-          group: null as string | null,
-        })),
-      table.ui?.groups,
-    ),
+    fields: orderByGroups(visible.map(formField), table.ui?.groups),
+    groups: groupSettings(table.ui?.groups),
   }
+}
+
+function groupSettings(groups: unknown): Record<string, RecordFormGroup> {
+  const settings: Record<string, RecordFormGroup> = {}
+  if (!Array.isArray(groups)) return settings
+  for (const group of groups as { label?: unknown; description?: unknown; layout?: unknown }[]) {
+    const title = typeof group?.label === 'string' ? group.label.trim() : ''
+    if (title === '' || title in settings) continue
+    settings[title] = {
+      description: typeof group.description === 'string' && group.description.trim() !== '' ? group.description.trim() : null,
+      layout: group.layout === 'horizontal' ? 'horizontal' : 'vertical',
+    }
+  }
+  return settings
 }
 
 /**
