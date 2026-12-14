@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { pageRange, pageWindow, recordInitials, recordTone, type CrudPagination, type CrudRow, type RecordView } from '@erme2/latte'
+import { hasUserRole, pageRange, pageWindow, recordInitials, recordTone, type CrudPagination, type CrudRow, type RecordView } from '@erme2/latte'
 import type { ProductPageProps } from '../contract'
 import type { ProductServices } from '../services'
 
@@ -78,7 +78,10 @@ export function RecordList({ view, table, context, onOpen }: {
   const total = data.status === 'ready' ? data.pagination.total : null
   const pages = total !== null ? Math.max(1, Math.ceil(total / pageSize)) : null
   const filtered = Object.keys(filter).length > 0
-  const canEdit = view.primaryKey !== null
+  // Pane lets only administrators open a table map and reports that as the `admin` role; any other
+  // caller is treated as read-only. Pane still decides every write.
+  const canWrite = hasUserRole(context.session, ['admin'])
+  const canEdit = canWrite && view.primaryKey !== null
   const noun = view.title.toLowerCase()
   const rows = data.status === 'ready' ? data.rows : []
   const range = pageRange(page, pageSize, rows.length, total)
@@ -90,7 +93,7 @@ export function RecordList({ view, table, context, onOpen }: {
     <>
       <div className="record-toolbar">
         <h2>{view.title}{total !== null ? <span className="record-total">{total}</span> : null}</h2>
-        <button className="button" type="button" onClick={newRecord}>New record</button>
+        {canWrite ? <button className="button" type="button" onClick={newRecord}>New record</button> : null}
       </div>
       <div className="record-filters">
         {view.filters.map((item, filterIndex) => (
@@ -152,8 +155,12 @@ export function RecordList({ view, table, context, onOpen }: {
       {data.status === 'ready' && rows.length === 0 && page === 1 && query === '' && !filtered ? (
         <div className="record-state">
           <h3>No {noun} yet</h3>
-          <p>Add your first record to get started.</p>
-          <button className="button" type="button" onClick={newRecord}>New record</button>
+          {canWrite ? (
+            <>
+              <p>Add your first record to get started.</p>
+              <button className="button" type="button" onClick={newRecord}>New record</button>
+            </>
+          ) : null}
         </div>
       ) : null}
       {data.status === 'ready' && rows.length === 0 && page > 1 ? (

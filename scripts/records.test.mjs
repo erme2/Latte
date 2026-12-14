@@ -6,6 +6,7 @@ import {
   createCrudService,
   createPaneClient,
   CrudValidationError,
+  hasUserRole,
   recordFieldValue,
   pageRange,
   pageWindow,
@@ -90,6 +91,15 @@ assert.deepEqual(pageRange(1, 25, 0, 0), { from: 0, to: 0 })
 
 // The list: numbered pages with Previous and Next, row opens the record, designed states.
 const list = readFileSync('src/product/records/RecordList.tsx', 'utf8')
+// New record, Edit and Delete are for writable callers only: administrators, not read-only users (Latte#111).
+const caller = (role) => ({ data: { user: { attributes: { role } } } })
+assert.equal(hasUserRole(caller('admin'), ['admin']), true)
+assert.equal(hasUserRole(caller('user'), ['admin']), false)
+assert.match(list, /const canWrite = hasUserRole\(context\.session, \['admin'\]\)/)
+assert.match(list, /const canEdit = canWrite && view\.primaryKey !== null/)
+assert.equal(list.match(/onClick=\{newRecord\}/g).length, 2)
+assert.match(list, /\{canWrite \? <button[^\n]*onClick=\{newRecord\}/)
+assert.match(list, /\{canWrite \? \(\s*<>\s*<p>Add your first record[^\n]*\n[^\n]*onClick=\{newRecord\}/)
 assert.match(list, /pageWindow\(page, pages\)/)
 assert.match(list, /aria-current=\{item === page \? 'page' : undefined\}/)
 assert.match(list, />Previous<\/button>/)
