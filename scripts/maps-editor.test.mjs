@@ -7,6 +7,7 @@ import {
   buildRecordView,
   createMapsService,
   createPaneClient,
+  mapPaneErrorKey,
   mapSaveAllowed,
   mapSaveLosses,
   paneErrorCode,
@@ -101,6 +102,99 @@ assert.equal(buildMapBody(map, aliased).errors['name.sql_name'], 'Use lowercase 
 const view = buildRecordView({ ...map, ui: body.ui, fields: body.fields })
 assert.deepEqual(view.columns.map((column) => column.name), ['price', 'name'])
 assert.equal(view.fields[0].name, 'name')
+
+// Records screen keys (Latte#114): filters, page sizes, widths, widgets, options, tones and section settings.
+const screen = {
+  ...map,
+  ui: {
+    ...map.ui,
+    list: { ...map.ui.list, search: ['name'] },
+    groups: [{ label: 'Pricing', fields: ['price'], description: 'Money', layout: 'horizontal' }, { label: 'Other', fields: ['notes'] }],
+  },
+  fields: map.fields.map((field) => (field.name === 'available'
+    ? { ...field, ui: { widget: 'status', tones: { 1: 'success', 0: 'danger' }, options: [{ value: 1, label: 'Yes' }, { value: 0 }] } }
+    : field)),
+}
+const screenEdit = buildMapEdit(screen)
+assert.deepEqual(screenEdit.groups, [{ label: 'Pricing', description: 'Money', layout: 'horizontal' }, { label: 'Other', description: '', layout: 'vertical' }])
+assert.deepEqual(find(screenEdit, 'available').tones, [{ value: '0', tone: 'danger' }, { value: '1', tone: 'success' }])
+assert.deepEqual(find(screenEdit, 'available').options, [{ value: '1', label: 'Yes' }, { value: '0', label: '' }])
+assert.equal(find(screenEdit, 'notes').widget, 'textarea')
+
+// Saved untouched, the keys come back as read: option values keep their type and unedited list keys survive.
+const screenSame = buildMapBody(screen, screenEdit)
+assert.deepEqual(screenSame.errors, {})
+assert.deepEqual(screenSame.body.fields.find((field) => field.name === 'available').ui.options, [{ value: 1, label: 'Yes' }, { value: 0 }])
+assert.deepEqual(screenSame.body.ui.list.search, ['name'])
+assert.deepEqual(screenSame.body.ui.groups, screen.ui.groups)
+
+const screenChange = buildMapEdit(screen)
+screenChange.filters = ['available', 'name']
+screenChange.pageSize = ' 20 '
+screenChange.maxPageSize = '50'
+screenChange.groups[0].description = ''
+screenChange.groups[0].layout = 'vertical'
+screenChange.groups[1].description = ' More '
+screenChange.groups[1].layout = 'horizontal'
+Object.assign(find(screenChange, 'price'), { width: 'half', widget: 'text' })
+find(screenChange, 'price').options = [{ value: '5', label: 'Five' }, { value: '', label: '' }]
+find(screenChange, 'name').width = ''
+find(screenChange, 'available').tones = [{ value: ' 1 ', tone: 'warning' }]
+find(screenChange, 'available').options = []
+const screenOut = buildMapBody(screen, screenChange)
+assert.deepEqual(screenOut.errors, {})
+assert.deepEqual(screenOut.body.ui.list, { columns: ['name', 'price', 'secret_note'], default_sort: '-created_at', search: ['name'], filters: ['available', 'name'], page_size: 20, max_page_size: 50 })
+assert.deepEqual(screenOut.body.ui.groups, [{ label: 'Pricing', fields: ['price'] }, { label: 'Other', fields: ['notes'], description: 'More', layout: 'horizontal' }])
+const outPrice = screenOut.body.fields.find((field) => field.name === 'price').ui
+assert.deepEqual(outPrice, { width: 'half', widget: 'text', options: [{ value: 5, label: 'Five' }] })
+assert.deepEqual(screenOut.body.fields.find((field) => field.name === 'available').ui, { widget: 'status', tones: { 1: 'warning' } })
+
+// Clearing the keys drops them.
+const cleared = buildMapEdit(screen)
+cleared.filters = []
+cleared.pageSize = ''
+cleared.maxPageSize = ''
+assert.equal('filters' in buildMapBody(screen, cleared).body.ui.list, false)
+assert.equal('page_size' in buildMapBody(screen, cleared).body.ui.list, false)
+
+// Problems found before sending.
+const wrong = buildMapEdit(screen)
+wrong.filters = ['nope', 'name']
+wrong.pageSize = '0'
+wrong.groups[0].description = 'x'.repeat(256)
+find(wrong, 'name').width = 'wide'
+find(wrong, 'price').options = [{ value: '1', label: 'A' }, { value: '1', label: 'B' }]
+find(wrong, 'contact').options = [{ value: '', label: 'No value' }]
+find(wrong, 'id').options = [{ value: 'abc', label: 'Text' }]
+find(wrong, 'available').tones = [{ value: '1', tone: 'blue' }]
+find(wrong, 'tags').tones = [{ value: 'a', tone: 'danger' }, { value: 'a', tone: 'neutral' }]
+const wrongErrors = buildMapBody(screen, wrong).errors
+assert.match(wrongErrors.filters, /one of the fields/)
+assert.match(wrongErrors.page_size, /1 to 100/)
+assert.match(wrongErrors['groups.0.description'], /at most 255/)
+assert.match(wrongErrors['name.width'], /full, half or third/)
+assert.match(wrongErrors['price.options'], /different/)
+assert.match(wrongErrors['contact.options'], /needs a value/)
+assert.match(wrongErrors['id.options'], /numbers/)
+assert.match(wrongErrors['available.tones'], /success, warning, danger or neutral/)
+assert.match(wrongErrors['tags.tones'], /one tone/)
+const range = buildMapEdit(screen)
+range.pageSize = '30'
+range.maxPageSize = '10'
+assert.match(buildMapBody(screen, range).errors.max_page_size, /below the page size/)
+range.maxPageSize = '101'
+assert.match(buildMapBody(screen, range).errors.max_page_size, /1 to 100/)
+
+// Pane's 422 paths land on the input that sets them.
+const sent = screenOut.body
+assert.equal(mapPaneErrorKey('ui.list.filters', sent), 'filters')
+assert.equal(mapPaneErrorKey('ui.list.max_page_size', sent), 'max_page_size')
+assert.equal(mapPaneErrorKey('ui.groups.1.layout', sent), 'groups.1.layout')
+assert.equal(mapPaneErrorKey('fields.2.ui.width', sent), `${sent.fields[2].name}.width`)
+assert.equal(mapPaneErrorKey('fields.2.ui.options.0.value', sent), `${sent.fields[2].name}.options`)
+assert.equal(mapPaneErrorKey('fields.2.ui.tones', sent), `${sent.fields[2].name}.tones`)
+assert.equal(mapPaneErrorKey('ui.label', sent), 'ui.label')
+assert.equal(mapPaneErrorKey('fields.99.ui.width', sent), 'fields.99.ui.width')
 
 // Requests: PUT with If-Match, never without the version; stable map names only.
 const config = { paneBaseUrl: '/pane', expectedApplicationId: '01900000-0000-7000-8000-000000000042', expectedOrigin: 'https://latte.test' }
