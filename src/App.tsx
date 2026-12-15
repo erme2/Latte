@@ -123,6 +123,7 @@ export default function App<Services extends object>({ runtime, product }: Props
     config: runtime.config,
     pane: runtime.pane,
     maps: runtime.maps,
+    mapTables: maps.status === 'ready' ? maps.shell.tables : null,
     services: runtime.services,
     session,
     params,

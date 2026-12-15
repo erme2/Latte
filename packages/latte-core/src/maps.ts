@@ -476,6 +476,8 @@ export type MapsShell = {
   menu: MapsShellMenuItem[]
   enabledFunctions: ReadonlySet<MapFunctionKey>
   brand: MapsShellBrand
+  // The tables the caller can see, as already loaded, so pages need no second /maps request.
+  tables: MapTableSummary[]
 }
 
 export type MapsShellOptions = {
@@ -891,5 +893,5 @@ export function buildMapsShell(maps: MapsAttributes, options: MapsShellOptions):
   if (tagline) brand.tagline = tagline
   if (logoUrl) brand.logoUrl = logoUrl
 
-  return { menu, enabledFunctions, brand }
+  return { menu, enabledFunctions, brand, tables: maps.tables }
 }
