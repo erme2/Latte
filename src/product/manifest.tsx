@@ -5,7 +5,7 @@ import { Dashboard } from './dashboard/Dashboard'
 import { Records } from './records/Records'
 import { TablesIndex } from './records/TablesIndex'
 import { MapEditor, MapsList } from './maps/MapsEditor'
-import { Connection, Forbidden, NotFound } from './pages'
+import { Forbidden, NotFound } from './pages'
 import { createServices, type ProductServices } from './services'
 
 export const product = defineLatteProduct<ProductServices>({
@@ -58,12 +58,6 @@ export const product = defineLatteProduct<ProductServices>({
       id: 'settings',
       path: '/settings',
       component: Settings,
-      roles: ['admin'],
-    },
-    {
-      id: 'connection',
-      path: '/connections/:connectionId',
-      component: Connection,
       roles: ['admin'],
     },
   ],

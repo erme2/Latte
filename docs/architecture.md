@@ -92,7 +92,7 @@ What a derived application copies and owns.
 | `src/product/runtime.mjs` | Route pattern validation and matching (`validateRoutePattern`, `matchRoutePattern`, `resolveProductRoute`) |
 | `src/product/manifest.tsx` | The product manifest: brand, auth hosts, default path, routes, navigation, forbidden and not-found pages |
 | `src/product/services.ts` | `createServices`: product services built once from the platform context |
-| `src/product/pages.tsx` | Placeholder pages: `Connection`, `Forbidden`, `NotFound` |
+| `src/product/pages.tsx` | Placeholder pages: `Forbidden`, `NotFound` |
 | `src/product/dashboard/Dashboard.tsx` | Dashboard function: count and recent-record cards drawn from the maps' `ui.dashboard` (below) |
 | `src/ReleaseBadge.tsx` | "Built with Latte" link and deployed version |
 
@@ -117,7 +117,7 @@ What a derived application copies and owns.
   service, the auth service and the product services.
 - **Routing.** There is no router library. `App` resolves `window.location.pathname` against
   `product.routes` with `resolveProductRoute` on each render. Patterns use whole-segment
-  parameters (`/connections/:connectionId`); values are decoded into `context.params`. Unmatched
+  parameters (`/items/:itemId`); values are decoded into `context.params`. Unmatched
   paths and bad encodings render `notFoundPage`; a role mismatch renders `forbiddenPage` without
   rendering the page. Navigation is plain `<a href>` links, so moving between pages reloads the
   app. `defineLatteProduct` rejects duplicate routes, a `defaultPath` with no route, and navigation
@@ -272,7 +272,6 @@ sends raw SQL, client-chosen column names outside the map, or row ownership.
 | Tables index | None | All tables at `/records`, opened from the maps menu (Latte#110) |
 | Menu and views | Menu and views drawn from the maps | Unchanged |
 | Maps editor | None | Edits fields, validation and views (Latte#71) |
-| Connections | Placeholder `/connections/:connectionId` route and page | **Open**: no managed connections in the MVP; likely removed |
 | Navigation | Full page loads through `<a href>` | **Open**: no decision on client-side navigation |
 | Caching | None; re-read after every write | **Open** |
 
