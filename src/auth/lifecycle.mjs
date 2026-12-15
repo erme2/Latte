@@ -108,7 +108,9 @@ export function handlePaneFailure(lifecycle, error) {
 
   if (accessFailure) {
     lifecycle.report(failed(accessFailure.message))
-  } else if (isAuthenticationRequired(error)) {
+  } else if (isAuthenticationRequired(error) && !lifecycle.redirecting) {
+    // Pages fire many requests at once; only the first 401 starts a sign-in.
+    lifecycle.redirecting = true
     void redirectToSignIn(lifecycle, 'Your session expired. Redirecting to sign in')
   }
 }

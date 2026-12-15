@@ -173,6 +173,14 @@ const isActive = () => true
   assert.equal(expired.reports[0].message, 'Your session expired. Redirecting to sign in')
   assert.equal(expired.logins.length, 1)
 
+  // Parallel 401s (one per dashboard card) start one sign-in, not one each.
+  const parallel = setup()
+  handlePaneFailure(parallel.lifecycle, paneError(401, 'session_expired'))
+  handlePaneFailure(parallel.lifecycle, paneError(401, 'session_expired'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(parallel.logins.length, 1)
+  assert.equal(parallel.reports.length, 1)
+
   const forbidden = setup()
   handlePaneFailure(forbidden.lifecycle, paneError(403, 'membership_required'))
   assert.equal(forbidden.reports.at(-1).state, 'error')

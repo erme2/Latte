@@ -28,6 +28,8 @@ export type AuthLifecycle = {
   defaultPath: string
   browser: AuthBrowser
   report(status: AuthStatus): void
+  /** Set once a sign-in redirect has started, so parallel 401s don't start more. */
+  redirecting?: boolean
 }
 
 export function beginSignIn(
