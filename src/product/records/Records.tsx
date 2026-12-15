@@ -57,7 +57,7 @@ function RecordForm({ view, table, mode, context, onDone }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const { body, errors: local } = recordFormBody(view.fields, values)
+    const { body, errors: local } = recordFormBody(view.fields, values, mode.key !== null)
     setErrors(local)
     setFailure(null)
     setConfirmLeave(false)

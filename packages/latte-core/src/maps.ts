@@ -780,16 +780,19 @@ export function recordFieldValue(field: RecordFormField, row: Record<string, unk
 /**
  * The request body Pane expects from the form values. A JSON field that does not parse is a
  * field error; a `json` field is sent as a JSON string and an `array` field as a native array.
+ * When editing an `existing` record, an empty password is left out so it is not wiped.
  */
 export function recordFormBody(
   fields: readonly RecordFormField[],
   values: Record<string, string | boolean>,
+  existing = false,
 ): { body: Record<string, unknown>; errors: Record<string, string> } {
   const body: Record<string, unknown> = {}
   const errors: Record<string, string> = {}
   for (const field of fields) {
     if (field.readOnly) continue
     const value = values[field.name]
+    if (existing && field.input === 'password' && value === '') continue
     if (field.input === 'checkbox') body[field.name] = value === true
     else if (value === '') body[field.name] = null
     else if (field.input === 'number') body[field.name] = Number(value)

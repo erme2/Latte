@@ -218,6 +218,11 @@ assert.deepEqual(['name', 'price', 'id', 'created_at'].map((key) => formFields[k
 assert.deepEqual(['id', 'created_at', 'name'].map((key) => formFields[key].readOnly), [true, true, false])
 assert.equal(formFields.created_at.computed, true)
 assert.equal(recordFormBody(Object.values(formFields), { name: 'Tea', created_at: 'x', id: '1' }).body.created_at, undefined)
+// Editing leaves an untouched (empty) password out; creating still sends null, and a typed one is sent.
+const pwFields = [field('text', 'string'), field('password', 'password')].map((item, index) => ({ ...item, name: ['name', 'secret'][index] }))
+assert.deepEqual(recordFormBody(pwFields, { name: 'Ann', secret: '' }, true).body, { name: 'Ann' })
+assert.deepEqual(recordFormBody(pwFields, { name: 'Ann', secret: 'x' }, true).body, { name: 'Ann', secret: 'x' })
+assert.deepEqual(recordFormBody(pwFields, { name: 'Ann', secret: '' }).body, { name: 'Ann', secret: null })
 const designedView = buildRecordView({ ...map, ui: { groups: [
   { label: 'Details', description: ' About the product ', layout: 'horizontal', fields: ['name'] },
   { label: 'Stock', layout: 'sideways', fields: ['available'] },
