@@ -346,12 +346,6 @@ export function buildMapBody(
     fields.push({ ...field, computed: null, ...(columnName !== '' ? { sql_name: columnName } : {}), validations: [...kept, ...edited], ui })
   }
 
-  // The editor does not show a field whose name is not a valid map name. It goes back as it was read, because the save replaces the whole map.
-  const shown = new Set(edit.fields.map((field) => field.name))
-  for (const field of table.fields) {
-    if (!shown.has(field.name)) fields.push({ ...field, computed: null })
-  }
-
   let ui = withKey(table.ui, 'label', edit.label.trim())
   const list: Record<string, unknown> = { ...(table.ui?.list ?? {}) }
   if (edit.columns.length > 0) list.columns = edit.columns

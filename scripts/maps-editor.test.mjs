@@ -254,11 +254,4 @@ for (const [status, code] of [[412, 'version_conflict'], [409, 'system_map_prote
   )
 }
 
-// A field the editor does not show (its name is not a valid map name) is sent back as read, so a save never deletes it (Latte#120).
-const odd = { ...map, fields: [...map.fields, { ...map.fields[0], name: 'createdAt', primary: false }, { ...map.fields[0], name: 'Phone_2', primary: false }] }
-const oddBody = buildMapBody(odd, buildMapEdit(odd))
-assert.deepEqual(oddBody.errors, {})
-assert.deepEqual(oddBody.body.fields.map((field) => field.name).sort(), odd.fields.map((field) => field.name).sort())
-assert.equal(oddBody.body.fields.find((field) => field.name === 'Phone_2').computed, null)
-
 console.log('maps editor ok')

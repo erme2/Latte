@@ -1,6 +1,6 @@
 schema_version: 1
 id: 2026-12-15-latte-audit-fixes
-title: "bugfix: fix the findings of the 2026-12-15 ponytail audit of Latte"
+title: "bugfix: fix the real findings of the 2026-12-15 ponytail audit of Latte"
 status: in_progress
 
 approval:
@@ -15,7 +15,7 @@ approval:
 
 context:
   summary: >
-    /ponytail-audit of Latte found 9 things to fix. Each is an issue in erme2/Latte with `role: frontend`
+    /ponytail-audit of Latte found 9 things to fix; finding 1 (#120) turned out not to be real, so 8 remain. Each is an issue in erme2/Latte with `role: frontend`
     and a priority label, on the Sweegly board (project 14). Ermes moves them from Todo to Next in line,
     Dioniso takes them in that order. Ticket 4 waits for a Pane answer. Update the Status lines as tickets move.
     Not checked by the audit: Settings.tsx, most of MapsEditor.tsx, the CSS, the design folder, Pane itself
@@ -23,7 +23,7 @@ context:
 
 scope:
   included:
-    - "Latte#120 bugfix: saving a map deletes fields whose names are not lowercase (priority high). Status: in progress, this PR."
+    - "Latte#120 bugfix: saving a map deletes fields whose names are not lowercase (priority high). Status: NOT VALID, to be closed by the owner. Pane only stores maps whose field names are lowercase (MapRules.php), so a map read from Pane never has such a field; the fix would only produce a body Pane rejects with 422. The code change was dropped from this PR (review of Latte#129)."
     - "Latte#121 bugfix: editing a record sends password: null for an untouched password field (priority medium). Status: todo."
     - "Latte#122 bugfix: parallel 401s start several sign-ins at once (priority medium). Status: todo."
     - "Latte#123 feature: send If-Match when updating a record (priority medium). Status: blocked by Pane#285."
@@ -37,7 +37,6 @@ scope:
     - Changing Pane. Pane#285 only asks the question.
     - Merging, or closing issues by hand.
   files:
-    - packages/latte-core/src/maps.ts
     - packages/latte-core/src/crud.ts
     - packages/latte-core/src/invitations.ts
     - src/auth/lifecycle.mjs
@@ -47,12 +46,11 @@ scope:
     - src/product/pages.tsx
     - src/App.tsx
     - public/.htaccess
-    - scripts/maps-editor.test.mjs
     - docs/architecture.md
     - docs/template-contract.md
 
 implementation_steps:
-  - "#120: in buildMapBody, send back every original field the editor did not show, unchanged, so a save never deletes it. Add a test with createdAt and Phone_2. Done in this PR."
+  - "#120: dropped. The audit tested Latte's functions with hand-made fields and did not check what Pane accepts; no change is needed."
   - "#121: in recordFormBody, skip an empty password field when the record already exists. Add a test."
   - "#122: add a `redirecting` flag to the auth lifecycle so only the first 401 starts a sign-in. Add a lifecycle test with two parallel failures."
   - "Pane#285, then #123: read the ETag on GET /crud/{table}/{key} and send If-Match on update, only if Pane supports it."
@@ -65,7 +63,7 @@ verification_plan:
   - "After all tickets are merged, run /ponytail-audit on Latte again and compare with the 9 findings."
 
 risks:
-  - "#120 changes what a map save sends: check the maps editor tests and a real save against Pane before release."
+  - "Audit findings were checked only against Latte's own code. Before fixing any other ticket, confirm the case can happen with data Pane really serves."
   - "#123 may need a Pane change; it stays blocked until Pane#285 is answered."
   - "#127 touches recordMenu, which may be part of the public package contract: check docs/template-contract.md first."
 
@@ -74,7 +72,8 @@ completion:
   summary: null
   changed_files: []
   validation_results: []
-  deviations: []
+  deviations:
+    - "#120 was started and then dropped: its case cannot occur with Pane (Latte#129 review)."
   unresolved_risks: []
   next_steps:
-    - "Review and merge the PR for #120, then Ermes queues the rest."
+    - "The owner closes #120 as not valid, and merges this PR (plan only). Ermes queues the rest."
