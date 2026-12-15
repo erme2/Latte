@@ -1,0 +1,80 @@
+schema_version: 1
+id: 2026-12-15-latte-audit-fixes
+title: "bugfix: fix the findings of the 2026-12-15 ponytail audit of Latte"
+status: in_progress
+
+approval:
+  approved: true
+  approver: erme2
+  approved_at: '2026-12-15T12:00:00Z'
+  approval_commit: null
+  approval_note: >
+    The owner asked for a ticket per audit finding, added to the Sweegly board and prioritised for Ermes,
+    with the first (must-fix) ticket started now and this plan saved in the Latte repository through that
+    ticket's pull request.
+
+context:
+  summary: >
+    /ponytail-audit of Latte found 9 things to fix. Each is an issue in erme2/Latte with `role: frontend`
+    and a priority label, on the Sweegly board (project 14). Ermes moves them from Todo to Next in line,
+    Dioniso takes them in that order. Ticket 4 waits for a Pane answer. Update the Status lines as tickets move.
+    Not checked by the audit: Settings.tsx, most of MapsEditor.tsx, the CSS, the design folder, Pane itself
+    and the deploy repository.
+
+scope:
+  included:
+    - "Latte#120 bugfix: saving a map deletes fields whose names are not lowercase (priority high). Status: in progress, this PR."
+    - "Latte#121 bugfix: editing a record sends password: null for an untouched password field (priority medium). Status: todo."
+    - "Latte#122 bugfix: parallel 401s start several sign-ins at once (priority medium). Status: todo."
+    - "Latte#123 feature: send If-Match when updating a record (priority medium). Status: blocked by Pane#285."
+    - "Pane#285 feature: check whether the CRUD route sends an ETag and accepts If-Match (priority medium, role backend). Status: todo."
+    - "Latte#124 feature: dashboard counts use count=only and share the loaded maps (priority medium). Status: todo."
+    - "Latte#125 feature: add security headers to public/.htaccess (priority low). Status: todo."
+    - "Latte#126 feature: remove the /connections placeholder route and page (priority low). Status: todo."
+    - "Latte#127 feature: remove dead and copied code (priority low). Status: todo."
+    - "Latte#128 feature: use the app name instead of Sweegly on the Members page (priority low). Status: todo."
+  excluded:
+    - Changing Pane. Pane#285 only asks the question.
+    - Merging, or closing issues by hand.
+  files:
+    - packages/latte-core/src/maps.ts
+    - packages/latte-core/src/crud.ts
+    - packages/latte-core/src/invitations.ts
+    - src/auth/lifecycle.mjs
+    - src/product/dashboard/Dashboard.tsx
+    - src/product/members/Members.tsx
+    - src/product/manifest.tsx
+    - src/product/pages.tsx
+    - src/App.tsx
+    - public/.htaccess
+    - scripts/maps-editor.test.mjs
+    - docs/architecture.md
+    - docs/template-contract.md
+
+implementation_steps:
+  - "#120: in buildMapBody, send back every original field the editor did not show, unchanged, so a save never deletes it. Add a test with createdAt and Phone_2. Done in this PR."
+  - "#121: in recordFormBody, skip an empty password field when the record already exists. Add a test."
+  - "#122: add a `redirecting` flag to the auth lifecycle so only the first 401 starts a sign-in. Add a lifecycle test with two parallel failures."
+  - "Pane#285, then #123: read the ETag on GET /crud/{table}/{key} and send If-Match on update, only if Pane supports it."
+  - "#124: count-only dashboard cards use crud.total; pass the loaded maps to the page context."
+  - "#125, #126, #127, #128: the small cleanups, one PR each."
+
+verification_plan:
+  - "npm test, npm run lint and npm run build on every PR, with exit codes in the PR description."
+  - "A test that fails on the old code for every bugfix ticket."
+  - "After all tickets are merged, run /ponytail-audit on Latte again and compare with the 9 findings."
+
+risks:
+  - "#120 changes what a map save sends: check the maps editor tests and a real save against Pane before release."
+  - "#123 may need a Pane change; it stays blocked until Pane#285 is answered."
+  - "#127 touches recordMenu, which may be part of the public package contract: check docs/template-contract.md first."
+
+completion:
+  completed_at: null
+  summary: null
+  changed_files: []
+  validation_results: []
+  deviations: []
+  unresolved_risks: []
+  next_steps:
+    - "Review and merge the PR for #120, then Ermes queues the rest."
