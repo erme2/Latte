@@ -79,7 +79,7 @@ pane.defaults.adapter = async (request) => {
       response: { status: 404, data: { error: { code: 'resource_not_found' } } },
     })
 }
-const maps = createMapsService(pane, config)
+const maps = createMapsService(pane)
 
 const bootstrap = await maps.getMaps()
 assert.equal(bootstrap.etag, '"maps-4"')
