@@ -111,7 +111,7 @@ export function Members({ context }: Props) {
       <div className="page-heading">
         <div>
           <h2>Members</h2>
-          <p className="page-description">Invite administrators and users. Sweegly is invite only.</p>
+          <p className="page-description">Invite administrators and users. {context.session.data.application.attributes.name} is invite only.</p>
         </div>
       </div>
 
