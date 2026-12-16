@@ -1,5 +1,5 @@
 import type { AxiosInstance } from 'axios'
-import type { ItemResponse, LatteRuntimeConfig, VersionedItemResponse } from './types.js'
+import type { ItemResponse, VersionedItemResponse } from './types.js'
 import { rejectPaneAccessFailure } from './errors.js'
 import { versionedItemResponse as versioned } from './versioned.js'
 
@@ -104,7 +104,7 @@ export function isMapName(value: unknown): value is string {
   return typeof value === 'string' && mapNamePattern.test(value)
 }
 
-export function createMapsService(pane: AxiosInstance, _config: LatteRuntimeConfig) {
+export function createMapsService(pane: AxiosInstance) {
   return {
     async getMaps(): Promise<VersionedItemResponse<MapsResource>> {
       const response = await pane
@@ -211,11 +211,6 @@ export type MapSaveLoss = { field: string; rule: string }
 
 export function mapSaveLosses(table: TableMapResource['attributes']): MapSaveLoss[] {
   return table.fields.filter((field) => field.computed).map((field) => ({ field: field.name, rule: 'computed definition' }))
-}
-
-/** A save is blocked until the owner chooses to override, because private rules may always be dropped. */
-export function mapSaveAllowed(override: boolean): boolean {
-  return override
 }
 
 const editableRules = ['max', 'min', 'email'] as const
@@ -476,6 +471,8 @@ export type MapsShell = {
   menu: MapsShellMenuItem[]
   enabledFunctions: ReadonlySet<MapFunctionKey>
   brand: MapsShellBrand
+  // The tables the caller can see, as already loaded, so pages need no second /maps request.
+  tables: MapTableSummary[]
 }
 
 export type MapsShellOptions = {
@@ -891,5 +888,5 @@ export function buildMapsShell(maps: MapsAttributes, options: MapsShellOptions):
   if (tagline) brand.tagline = tagline
   if (logoUrl) brand.logoUrl = logoUrl
 
-  return { menu, enabledFunctions, brand }
+  return { menu, enabledFunctions, brand, tables: maps.tables }
 }

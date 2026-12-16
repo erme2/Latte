@@ -4,7 +4,6 @@ import {
   buildMapEdit,
   mapFieldWidths,
   mapPaneErrorKey,
-  mapSaveAllowed,
   mapSaveLosses,
   mapTones,
   mapWidgets,
@@ -117,7 +116,7 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
     const { body, errors: local } = buildMapBody(table, edit)
     setErrors(local)
     if (Object.keys(local).length > 0) return
-    if (!mapSaveAllowed(override)) {
+    if (!override) {
       setFailure('This save would drop rules the editor cannot see. Tick "Save anyway" below if you want that, or leave the map as it is.')
       return
     }

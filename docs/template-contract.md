@@ -89,7 +89,7 @@ change (Latte#110); the record list and form redrawn to that design (Latte#111, 
 including the new ones in Pane#269. The design's **Map to UI** page lists which key drives each part.
 
 Route patterns use named whole-segment parameters such as
-`/connections/:connectionId`. Page context receives decoded values in
+`/items/:itemId`. Page context receives decoded values in
 `context.params`. Invalid encodings and unmatched paths render the product's
 `notFoundPage`; role mismatches render `forbiddenPage` without invoking the
 page. Navigation targets are concrete paths that must match a declared route.

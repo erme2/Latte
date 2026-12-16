@@ -50,8 +50,8 @@ function DashboardCardView({ card, data }: { card: DashboardCard; data: CardData
 
 export function Dashboard({ context }: Props) {
   const { crud } = context.services
+  const tables = context.mapTables
   const [cards, setCards] = useState<DashboardCard[] | null>(null)
-  const [failed, setFailed] = useState(false)
   const [data, setData] = useState<Record<string, CardData>>({})
 
   useEffect(() => {
@@ -60,23 +60,26 @@ export function Dashboard({ context }: Props) {
       if (current) setData((previous) => ({ ...previous, [cardKey(card)]: value }))
     }
 
-    context.maps.getMaps()
-      .then(({ document }) => {
-        if (!current) return
-        const built = buildDashboardCards(document.data.attributes.tables)
-        setCards(built)
-        for (const card of built) {
-          // One row is enough for a count (Pane sends the total); recent rows are the newest by the configured sort.
-          const query = { limit: Math.max(card.recent, 1), ...(card.sort ? { sort: card.sort, order: 'desc' as const } : {}) }
-          crud.list(card.table, query)
-            .then(({ rows, pagination }) => settle(card, { status: 'ready', total: pagination.total, rows: card.recent > 0 ? rows : [] }))
-            .catch(() => settle(card, { status: 'error' }))
-        }
-      })
-      .catch(() => { if (current) setFailed(true) })
+    if (tables === null) return
+    const built = buildDashboardCards(tables)
+    setCards(built)
+    for (const card of built) {
+      if (card.recent === 0) {
+        // A count card needs no row: count=only sends the total and no record content.
+        crud.total(card.table)
+          .then((total) => settle(card, { status: 'ready', total, rows: [] }))
+          .catch(() => settle(card, { status: 'error' }))
+        continue
+      }
+      // Recent rows are the newest by the configured sort.
+      const query = { limit: card.recent, ...(card.sort ? { sort: card.sort, order: 'desc' as const } : {}) }
+      crud.list(card.table, query)
+        .then(({ rows, pagination }) => settle(card, { status: 'ready', total: pagination.total, rows }))
+        .catch(() => settle(card, { status: 'error' }))
+    }
 
     return () => { current = false }
-  }, [context.maps, crud])
+  }, [tables, crud])
 
   return (
     <section className="dashboard-page">
@@ -86,7 +89,6 @@ export function Dashboard({ context }: Props) {
           <p>Signed in as {context.session.data.user.attributes.role === 'admin' ? 'administrator' : 'user'}.</p>
         </div>
       </div>
-      {failed ? <p role="alert">The dashboard could not be loaded from Pane. Reload the page to try again.</p> : null}
       {cards !== null && cards.length === 0 ? <p>No dashboard cards are configured in the maps yet.</p> : null}
       <div className="dashboard-cards">
         {(cards ?? []).map((card) => (

@@ -47,7 +47,6 @@ export {
   buildMapEdit,
   mapFieldWidths,
   mapPaneErrorKey,
-  mapSaveAllowed,
   mapSaveLosses,
   mapTones,
   mapWidgets,

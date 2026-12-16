@@ -1,6 +1,7 @@
 import type { AxiosInstance } from 'axios'
 import { rejectPaneAccessFailure } from './errors.js'
 import type { CollectionResponse, Resource } from './types.js'
+import { requiredEtag } from './versioned.js'
 
 // Pane's installation invitations (`listPaneAdminInvitations`, `createUserInvitation`, ... in contracts/pane-v1.json).
 
@@ -85,12 +86,7 @@ export function createInvitationsService(pane: AxiosInstance) {
       const response = await pane
         .post<InvitationCreated['document']>(paths[kind], { email: email.trim() })
         .catch(rejectPaneAccessFailure)
-      const headers = response.headers as unknown as Record<string, unknown>
-      const etag = headers.etag ?? headers.ETag
-      if (typeof etag !== 'string' || etag === '') {
-        throw new Error('Pane response did not include the required ETag header.')
-      }
-      return { document: response.data, etag }
+      return { document: response.data, etag: requiredEtag(response) }
     },
 
     // Pane's resend route exists for user invitations only. It issues a fresh link on the same invitation and emails it.

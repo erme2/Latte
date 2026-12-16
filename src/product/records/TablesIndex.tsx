@@ -13,6 +13,7 @@ const rowKey = (row: TablesIndexRow) => `${row.source}/${row.table}`
 
 export function TablesIndex({ context }: Props) {
   const { crud } = context.services
+  const tables = context.mapTables
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [counts, setCounts] = useState<Record<string, Count>>({})
   const [search, setSearch] = useState('')
@@ -20,21 +21,17 @@ export function TablesIndex({ context }: Props) {
 
   useEffect(() => {
     let current = true
-    context.maps.getMaps()
-      .then(({ document }) => {
-        if (!current) return
-        const rows = buildTablesIndex(document.data.attributes.tables)
-        setLoad({ status: 'ready', rows })
-        for (const row of rows) {
-          // count=only: Pane sends the total and no rows, so no record content is fetched for this page.
-          crud.total(row.table)
-            .then((total) => { if (current) setCounts((previous) => ({ ...previous, [rowKey(row)]: total })) })
-            .catch(() => { if (current) setCounts((previous) => ({ ...previous, [rowKey(row)]: null })) })
-        }
-      })
-      .catch(() => { if (current) setLoad({ status: 'error' }) })
+    if (tables === null) return
+    const rows = buildTablesIndex(tables)
+    setLoad({ status: 'ready', rows })
+    for (const row of rows) {
+      // count=only: Pane sends the total and no rows, so no record content is fetched for this page.
+      crud.total(row.table)
+        .then((total) => { if (current) setCounts((previous) => ({ ...previous, [rowKey(row)]: total })) })
+        .catch(() => { if (current) setCounts((previous) => ({ ...previous, [rowKey(row)]: null })) })
+    }
     return () => { current = false }
-  }, [context.maps, crud])
+  }, [tables, crud])
 
   const all = useMemo(() => (load.status === 'ready' ? load.rows : []), [load])
   const sources = useMemo(() => [...new Set(all.map((row) => row.source))].sort(), [all])
