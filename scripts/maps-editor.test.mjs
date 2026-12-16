@@ -8,7 +8,6 @@ import {
   createMapsService,
   createPaneClient,
   mapPaneErrorKey,
-  mapSaveAllowed,
   mapSaveLosses,
   paneErrorCode,
 } from '../packages/latte-core/dist/index.js'
@@ -67,8 +66,6 @@ const computedMap = { ...map, fields: map.fields.map((field, at) => (at === 0 ? 
 assert.deepEqual(mapSaveLosses(map), [{ field: 'created_at', rule: 'computed definition' }])
 assert.deepEqual(mapSaveLosses(computedMap), [{ field: 'id', rule: 'computed definition' }, { field: 'created_at', rule: 'computed definition' }])
 assert.deepEqual(mapSaveLosses({ ...map, fields: map.fields.map((field) => ({ ...field, computed: false })) }), [])
-assert.equal(mapSaveAllowed(false), false)
-assert.equal(mapSaveAllowed(true), true)
 // With the override, the saved map is what the owner chose: computed is sent as null.
 assert.equal(buildMapBody(computedMap, buildMapEdit(computedMap)).body.fields[0].computed, null)
 
@@ -226,7 +223,7 @@ function service(respond) {
     requests.push(request)
     return respond(request)
   }
-  return createMapsService(pane, config)
+  return createMapsService(pane)
 }
 const answer = (request, status, data, headers = {}) => {
   const response = { status, statusText: String(status), headers, config: request, data }

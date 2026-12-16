@@ -86,7 +86,7 @@ export function createLatteRuntime<Services extends object>(
   const platform = {
     config,
     pane,
-    maps: createMapsService(pane, config),
+    maps: createMapsService(pane),
   }
 
   return {
