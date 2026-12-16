@@ -251,4 +251,12 @@ for (const [status, code] of [[412, 'version_conflict'], [409, 'system_map_prote
   )
 }
 
+// Fields with capitals (Pane allows them since Pane#288) are shown by the editor and kept on save (Latte#120).
+const odd = { ...map, fields: [...map.fields, { ...map.fields[0], name: 'createdAt', primary: false }, { ...map.fields[0], name: 'Phone_2', primary: false }] }
+const oddBody = buildMapBody(odd, buildMapEdit(odd))
+assert.deepEqual(oddBody.errors, {})
+assert.deepEqual(oddBody.body.fields.map((field) => field.name).sort(), odd.fields.map((field) => field.name).sort())
+assert.equal(oddBody.body.fields.find((field) => field.name === 'Phone_2').computed, null)
+assert.ok(buildMapEdit(odd).fields.some((field) => field.name === 'Phone_2'))
+
 console.log('maps editor ok')

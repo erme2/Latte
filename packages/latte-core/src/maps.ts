@@ -100,6 +100,13 @@ export type TableMapResource = {
 
 const mapNamePattern = /^[a-z][a-z0-9_]{0,63}$/
 
+const fieldNamePattern = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
+
+/** A field is a column as it is in the database, so (like Pane) its name may have capitals; table and source names stay lowercase. */
+export function isFieldName(value: unknown): value is string {
+  return typeof value === 'string' && fieldNamePattern.test(value)
+}
+
 export function isMapName(value: unknown): value is string {
   return typeof value === 'string' && mapNamePattern.test(value)
 }
@@ -233,7 +240,7 @@ function pageSizeText(value: unknown): string {
 
 /** The starting values of the maps editor, from a table's map. */
 export function buildMapEdit(table: TableMapResource['attributes']): MapEdit {
-  const fields = table.fields.filter((field) => isMapName(field.name))
+  const fields = table.fields.filter((field) => isFieldName(field.name))
   const names = new Set(fields.map((field) => field.name))
   const rawSort = typeof table.ui?.list?.default_sort === 'string' ? table.ui.list.default_sort : ''
   const sortName = rawSort.startsWith('-') ? rawSort.slice(1) : rawSort
@@ -339,6 +346,12 @@ export function buildMapBody(
     const columnName = item.sqlName.trim()
     if (columnName !== '' && !mapNamePattern.test(columnName)) errors[`${item.name}.sql_name`] = 'Use lowercase letters, digits and underscores.'
     fields.push({ ...field, computed: null, ...(columnName !== '' ? { sql_name: columnName } : {}), validations: [...kept, ...edited], ui })
+  }
+
+  // The editor does not show a field whose name is not a valid map name. It goes back as it was read, because the save replaces the whole map.
+  const shown = new Set(edit.fields.map((field) => field.name))
+  for (const field of table.fields) {
+    if (!shown.has(field.name)) fields.push({ ...field, computed: null })
   }
 
   let ui = withKey(table.ui, 'label', edit.label.trim())
@@ -517,13 +530,13 @@ export function buildDashboardCards(tables: readonly MapTableSummary[]): Dashboa
     if (!isMapName(table.source) || !isMapName(table.table)) continue
 
     const count = config.count === true
-    const sort = isMapName(config.sort) ? config.sort : null
+    const sort = isFieldName(config.sort) ? config.sort : null
     // Recent rows need a sort to be newest first (Pane's default order is oldest first), so without one the card keeps its count only.
     const recent = sort !== null && Number.isInteger(config.recent) ? Math.min(Math.max(config.recent as number, 0), dashboardRecentMax) : 0
     if (!count && recent === 0) continue
 
     const columns = Array.isArray(table.ui?.list?.columns)
-      ? table.ui.list.columns.filter((name): name is string => isMapName(name)).slice(0, 3)
+      ? table.ui.list.columns.filter((name): name is string => isFieldName(name)).slice(0, 3)
       : []
 
     cards.push({
@@ -613,7 +626,7 @@ const listColumnsMax = 6
  * left out on create (Pane assigns them).
  */
 export function buildRecordView(table: TableMapResource['attributes']): RecordView {
-  const fields = table.fields.filter((field) => isMapName(field.name))
+  const fields = table.fields.filter((field) => isFieldName(field.name))
   const visible = fields.filter((field) => field.ui?.hidden !== true)
   const label = (field: MapField) => field.ui?.label?.trim() || field.name
   const byName = new Map(fields.map((field) => [field.name, field]))

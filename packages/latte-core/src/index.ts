@@ -57,6 +57,7 @@ export {
   buildMapsShell,
   createMapsService,
   dashboardRecentMax,
+  isFieldName,
   isMapName,
   mapFunctionKeys,
   mapsBrandSettingKeys,
