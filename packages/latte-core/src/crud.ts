@@ -1,7 +1,7 @@
 import type { AxiosInstance } from 'axios'
 import type { LatteRuntimeConfig } from './types.js'
 import { rejectPaneAccessFailure } from './errors.js'
-import { isMapName } from './maps.js'
+import { isFieldName, isMapName } from './maps.js'
 import axios from 'axios'
 
 // Pane's Story/Action/Mapper CRUD route (`GET /crud/{subject}`, docs/crud-authentication.md). It sits next to /api/v1
@@ -59,7 +59,7 @@ export function createCrudService(pane: AxiosInstance, config: LatteRuntimeConfi
 
   return {
     async list(subject: string, query: CrudListQuery = {}): Promise<CrudList> {
-      if (!isMapName(subject) || (query.sort !== undefined && !isMapName(query.sort))) {
+      if (!isMapName(subject) || (query.sort !== undefined && !isFieldName(query.sort))) {
         throw new Error('Records are addressed by stable map names.')
       }
 
@@ -67,7 +67,7 @@ export function createCrudService(pane: AxiosInstance, config: LatteRuntimeConfi
       const { q, filter, ...rest } = query
       const search = q?.trim().slice(0, 200)
       // `filter[field]=value` is equality; only mapped field names are sent.
-      const filters = Object.entries(filter ?? {}).filter(([name, value]) => isMapName(name) && value !== '')
+      const filters = Object.entries(filter ?? {}).filter(([name, value]) => isFieldName(name) && value !== '')
       const params = {
         ...rest,
         ...(search ? { q: search } : {}),
