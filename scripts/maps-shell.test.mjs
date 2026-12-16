@@ -101,7 +101,7 @@ assert.deepEqual(calls, [
 const routes = [
   { id: 'dashboard', path: '/dashboard', function: 'dashboard' },
   { id: 'records', path: '/records/:source/:table', function: 'records' },
-  { id: 'connection', path: '/connections/:connectionId', roles: ['admin'] },
+  { id: 'settings', path: '/settings', roles: ['admin'] },
   { id: 'organization', path: '/organization', roles: ['admin'], function: 'members' },
 ]
 const functionPaths = functionPathsFromRoutes(routes)
@@ -148,10 +148,10 @@ assert.equal(route('/organization', sweegly, 'user'), 'forbidden')
 assert.equal(route('/organization', bakery), 'not_found')
 assert.equal(route('/dashboard', bakery), 'not_found')
 assert.equal(route('/records/app/orders', bakery), 'matched')
-assert.equal(route('/connections/c1', bakery), 'matched')
+assert.equal(route('/settings', bakery), 'matched')
 // Before the maps load (or when they fail) switchable pages stay hidden.
 assert.equal(route('/dashboard', null), 'not_found')
-assert.equal(route('/connections/c1', null), 'matched')
+assert.equal(route('/settings', null), 'matched')
 
 // Records off: table items go; nesting is one level; menu order follows position.
 const base = installs.sweegly.data.attributes

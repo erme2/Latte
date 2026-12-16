@@ -1,11 +1,3 @@
-import type { ProductPageProps } from './contract'
-import type { ProductServices } from './services'
-
-type PageProps = ProductPageProps<ProductServices>
-
-export function Connection({ context }: PageProps) {
-  return <h2>Connection {context.params.connectionId}</h2>
-}
 
 export function Forbidden() {
   return <h2>You do not have access to this page.</h2>

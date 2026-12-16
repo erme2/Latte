@@ -10,8 +10,8 @@ import {
 const routes = [
   { id: 'dashboard', path: '/dashboard' },
   {
-    id: 'connection',
-    path: '/connections/:connectionId',
+    id: 'item',
+    path: '/items/:itemId',
     roles: ['admin'],
   },
   { id: 'row', path: '/tables/:tableId/rows/:rowKey' },
@@ -23,21 +23,21 @@ assert.deepEqual(resolveProductRoute(routes, '/dashboard', 'user'), {
   params: {},
 })
 assert.deepEqual(
-  resolveProductRoute(routes, '/connections/connection%20one', 'admin'),
-  { status: 'matched', route: routes[1], params: { connectionId: 'connection one' } },
+  resolveProductRoute(routes, '/items/item%20one', 'admin'),
+  { status: 'matched', route: routes[1], params: { itemId: 'item one' } },
 )
 assert.deepEqual(
   resolveProductRoute(routes, '/tables/table-1/rows/row%2Fkey', 'user'),
   { status: 'matched', route: routes[2], params: { tableId: 'table-1', rowKey: 'row/key' } },
 )
 assert.equal(
-  resolveProductRoute(routes, '/connections/connection-1', 'user').status,
+  resolveProductRoute(routes, '/items/item-1', 'user').status,
   'forbidden',
 )
 assert.deepEqual(resolveProductRoute(routes, '/missing', 'user'), {
   status: 'not_found',
 })
-assert.deepEqual(resolveProductRoute(routes, '/connections/%ZZ', 'admin'), {
+assert.deepEqual(resolveProductRoute(routes, '/items/%ZZ', 'admin'), {
   status: 'not_found',
 })
 assert.deepEqual(matchRoutePattern('/', '/'), {})
