@@ -7,6 +7,7 @@ import {
   type LatteRuntimeConfig,
   type LatteSession,
   type MapFunctionKey,
+  type MapTableSummary,
   type UserRole,
 } from '@erme2/latte'
 import type { ComponentType } from 'react'
@@ -24,6 +25,8 @@ export type PlatformContext = {
 
 export type ProductContext<Services extends object> = PlatformContext & {
   services: Services
+  // The tables the shell already loaded from /maps; null until they are loaded.
+  mapTables: readonly MapTableSummary[] | null
   session: LatteSession
   params: Readonly<Record<string, string>>
 }
