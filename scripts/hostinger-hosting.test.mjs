@@ -14,6 +14,9 @@ assert.match(htaccess, /RewriteEngine On/);
 assert.match(htaccess, /RewriteCond %\{REQUEST_FILENAME\} -f \[OR\]/);
 assert.match(htaccess, /RewriteCond %\{REQUEST_FILENAME\} -d/);
 assert.match(htaccess, /RewriteRule \^ index\.html \[END\]/);
+assert.match(htaccess, /Header always set X-Frame-Options "DENY"/);
+assert.match(htaccess, /Header always set X-Content-Type-Options "nosniff"/);
+assert.match(htaccess, /Header always set Referrer-Policy "strict-origin-when-cross-origin"/);
 
 // Simulates the cache headers in public/.htaccess for a request path.
 // SetEnvIf sets an env var when its regex matches the request path.
