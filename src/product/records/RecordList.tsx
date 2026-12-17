@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { pageRange, pageWindow, recordInitials, recordTone, type CrudPagination, type CrudRow, type RecordView } from '@erme2/latte'
 import type { ProductPageProps } from '../contract'
 import type { ProductServices } from '../services'
@@ -36,6 +36,11 @@ export function RecordList({ view, table, context, onOpen }: {
   const [confirming, setConfirming] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  // Keys ticked for bulk delete; they belong to the page on screen, so every reload clears them.
+  const [selected, setSelected] = useState<string[]>([])
+  const [bulkConfirming, setBulkConfirming] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const pageBox = useRef<HTMLInputElement>(null)
 
   // Search after a short pause in typing; a new query restarts from the first page.
   useEffect(() => {
@@ -54,6 +59,8 @@ export function RecordList({ view, table, context, onOpen }: {
   useEffect(() => {
     let current = true
     setData({ status: 'loading' })
+    setSelected([])
+    setBulkConfirming(false)
     crud.list(table, { page, limit: pageSize, filter, ...(query ? { q: query } : {}), ...(sort ? { sort: sort.name, order: sort.order } : {}) })
       .then(({ rows, pagination }) => { if (current) setData({ status: 'ready', rows, pagination }) })
       .catch(() => { if (current) setData({ status: 'error' }) })
@@ -75,6 +82,21 @@ export function RecordList({ view, table, context, onOpen }: {
     setConfirming(null)
   }
 
+  // One DELETE per row (Pane has no bulk route); report what failed instead of stopping at the first error.
+  async function removeSelected() {
+    const keys = selected
+    setNotice(null)
+    setBulkBusy(true)
+    const results = await Promise.allSettled(keys.map((key) => crud.remove(table, key)))
+    const failed = results.filter((result) => result.status === 'rejected').length
+    setBulkBusy(false)
+    setBulkConfirming(false)
+    setNotice(failed === 0
+      ? `${keys.length} ${keys.length === 1 ? 'record' : 'records'} deleted.`
+      : `${keys.length - failed} of ${keys.length} records deleted. Pane could not delete ${failed}. Try again.`)
+    setReload((count) => count + 1)
+  }
+
   const total = data.status === 'ready' ? data.pagination.total : null
   const pages = total !== null ? Math.max(1, Math.ceil(total / pageSize)) : null
   const filtered = Object.keys(filter).length > 0
@@ -82,11 +104,18 @@ export function RecordList({ view, table, context, onOpen }: {
   const canUpdate = view.writes.update && view.primaryKey !== null
   const canDelete = view.writes.delete && view.primaryKey !== null
   const hasActions = canUpdate || canDelete
+  const canSelect = canDelete
   const noun = view.title.toLowerCase()
   const rows = data.status === 'ready' ? data.rows : []
   const range = pageRange(page, pageSize, rows.length, total)
   const hasNext = pages !== null ? page < pages : rows.length >= pageSize
   const go = (next: number) => { setNotice(null); setConfirming(null); setPage(next) }
+  const pageKeys = rows.flatMap((row) => { const key = keyOf(row); return key === null ? [] : [key] })
+  const allSelected = pageKeys.length > 0 && pageKeys.every((key) => selected.includes(key))
+  const toggle = (key: string) => setSelected((previous) => previous.includes(key) ? previous.filter((item) => item !== key) : [...previous, key])
+  useEffect(() => {
+    if (pageBox.current) pageBox.current.indeterminate = selected.length > 0 && !allSelected
+  }, [selected, allSelected])
   const newRecord = () => onOpen({ type: 'form', key: null, row: null })
 
   return (
@@ -135,6 +164,23 @@ export function RecordList({ view, table, context, onOpen }: {
       </form>
       </div>
       {notice ? <p role="status">{notice}</p> : null}
+      {selected.length > 0 ? (
+        <div className="record-bulk" role="region" aria-label="Selected records">
+          <span>{selected.length} selected</span>
+          {bulkConfirming ? (
+            <>
+              <span>Delete {selected.length === 1 ? 'this record' : `these ${selected.length} records`}?</span>
+              <button className="button danger" type="button" disabled={bulkBusy} onClick={() => { void removeSelected() }}>{bulkBusy ? 'Deleting…' : 'Confirm delete'}</button>
+              <button className="button secondary" type="button" disabled={bulkBusy} onClick={() => setBulkConfirming(false)}>Cancel</button>
+            </>
+          ) : (
+            <>
+              <button className="button danger" type="button" onClick={() => { setNotice(null); setConfirming(null); setBulkConfirming(true) }}>Delete</button>
+              <button className="button secondary" type="button" onClick={() => setSelected([])}>Clear selection</button>
+            </>
+          )}
+        </div>
+      ) : null}
       {data.status === 'loading' ? (
         <div className="record-skeleton" role="status" aria-label="Loading records">
           <span /><span /><span />
@@ -175,6 +221,17 @@ export function RecordList({ view, table, context, onOpen }: {
             <table aria-label={`${view.title} records`}>
               <thead>
                 <tr>
+                  {canSelect ? (
+                    <th scope="col" className="record-select record-optional">
+                      <input
+                        ref={pageBox}
+                        type="checkbox"
+                        aria-label="Select all records on this page"
+                        checked={allSelected}
+                        onChange={() => setSelected(allSelected ? [] : pageKeys)}
+                      />
+                    </th>
+                  ) : null}
                   {view.columns.map((column, index) => (
                     <th
                       key={column.name}
@@ -199,6 +256,11 @@ export function RecordList({ view, table, context, onOpen }: {
                   const open = canUpdate && key !== null ? () => onOpen({ type: 'form', key, row }) : undefined
                   return (
                     <tr key={key ?? index} className={open ? 'record-row' : undefined} onClick={open}>
+                      {canSelect ? (
+                        <td className="record-select record-optional" onClick={(event) => event.stopPropagation()}>
+                          {key !== null ? <input type="checkbox" aria-label={`Select record ${key}`} checked={selected.includes(key)} onChange={() => toggle(key)} /> : null}
+                        </td>
+                      ) : null}
                       {view.columns.map((column, position) => {
                         const text = cell(row[column.name])
                         const className = column.chip ? 'record-status' : position === 0 ? 'record-first' : position === secondIndex ? 'record-second' : 'record-optional'

@@ -868,6 +868,10 @@
 .page-button { min-width: 36px; min-height: 36px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text-strong); background: var(--color-surface); cursor: pointer; font: inherit; font-weight: 600; }
 .page-button[aria-current='page'] { border-color: var(--color-accent); color: var(--color-accent-text); background: var(--color-accent); }
 .sort-button { padding: 0; border: 0; color: inherit; background: none; cursor: pointer; font: inherit; font-weight: 600; text-decoration: underline; }
+.record-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.record-bulk .button { min-height: 32px; padding: 0 10px; }
+.record-select { width: 1%; padding-right: 0; }
+.record-select input { width: 16px; height: 16px; cursor: pointer; }
 .record-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .record-row-actions .button { min-height: 32px; padding: 0 10px; }
 .record-pager { display: flex; align-items: center; gap: 8px; }
