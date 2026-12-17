@@ -7,7 +7,7 @@ It signs in with Pane's `pane:test-session` command, so no WorkOS login is neede
 ## What it checks
 
 1. A signed-in admin reaches the dashboard (`dashboard.png`).
-2. The same setting edited in two tabs: the second save shows "Someone else changed this setting"
+2. The declared `site.title` setting edited in two tabs (restored afterwards): the second save shows "Someone else changed this setting"
    (`settings-conflict.png`). Latte#123 will add the same check for records.
 
 Screenshots go to `browser-test-output/` (git-ignored); attach them to the pull request. The run exits

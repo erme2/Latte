@@ -77,18 +77,33 @@ await test('settings: the second save from a stale tab shows the conflict messag
   await first.goto(`${latteUrl}/settings`)
   await second.goto(`${latteUrl}/settings`)
   await first.getByRole('heading', { name: 'Settings' }).waitFor({ timeout: 15000 })
-  const field = (page) => page.locator('.setting-row input[type="text"]').first()
+  // Target the declared test setting (scripts/browser-test-settings.json), not whatever comes first.
+  const field = (page) => page.getByLabel('Site title', { exact: true })
+  const save = (page) => page.locator('.setting-row').filter({ has: field(page) }).getByRole('button', { name: 'Save' })
   await field(first).waitFor({ timeout: 10000 }).catch(() => {
-    throw new Error('the local Pane declares no text setting (run settings:declare with scripts/browser-test-settings.json)')
+    throw new Error('the local Pane declares no "Site title" setting (run settings:declare with scripts/browser-test-settings.json)')
   })
-  await field(second).waitFor()
+  // Both tabs must hold the same version before the first one saves.
+  await field(second).waitFor({ timeout: 10000 })
+  const original = await field(first).inputValue()
   const stamp = Date.now()
-  await field(first).fill(`first ${stamp}`)
-  await first.getByRole('button', { name: 'Save' }).first().click()
-  await first.getByRole('status').waitFor()
-  await field(second).fill(`second ${stamp}`)
-  await second.getByRole('button', { name: 'Save' }).first().click()
-  await second.getByRole('alert').filter({ hasText: 'Someone else changed this setting' }).waitFor({ timeout: 10000 })
+  try {
+    await field(first).fill(`first ${stamp}`)
+    await save(first).click()
+    await first.getByRole('status').waitFor()
+    await field(second).fill(`second ${stamp}`)
+    await save(second).click()
+    await second.getByRole('alert').filter({ hasText: 'Someone else changed this setting' }).waitFor({ timeout: 10000 })
+  } finally {
+    // Put the original value back so the run leaves the test data as it found it.
+    await first.reload()
+    await field(first).waitFor({ timeout: 10000 })
+    if ((await field(first).inputValue()) !== original) {
+      await field(first).fill(original)
+      await save(first).click()
+      await first.getByRole('status').waitFor()
+    }
+  }
   await second.screenshot({ path: `${outputDir}/settings-conflict.png`, fullPage: true })
   await first.close()
   await second.close()
