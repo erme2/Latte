@@ -101,6 +101,8 @@ Pane's CSRF protection expects mutating browser requests to echo Pane's encrypte
 
 See [WorkOS Authentication Flow](docs/workos-auth.md) for the full Latte and Pane auth sequence.
 
+To check screens in a real browser without WorkOS, see [Browser test](docs/browser-test.md) (`npm run test:browser`).
+
 ## Run With Docker For Local Development
 
 Create the Docker env file:

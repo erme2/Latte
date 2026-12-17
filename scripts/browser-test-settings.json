@@ -1,0 +1,10 @@
+[
+  {
+    "key": "site.title",
+    "type": "text",
+    "public": true,
+    "default": "Browser test",
+    "label": "Site title",
+    "help": "Declared for the browser test (npm run test:browser)."
+  }
+]
