@@ -203,10 +203,11 @@ maps means no route). The menu entries come from the maps (`buildMapsShell`); th
 - Form: every visible, non-computed field, with an input chosen from the field `type` (and `format: email`,
   `ui.widget: textarea`): text, email, number, checkbox, textarea, date, password, and JSON for `array` and `json`.
   `ui.label` and `ui.help` give the label and help text. The primary key is read-only on edit and left out on create.
-- Rows go through Pane's `/crud/{table}` route (`createCrudService`: `list`, `get`, `create`, `update`, `remove`;
+- Rows go through Pane's `/crud/{table}` route (`createCrudService`: `list`, `get`, `getVersioned`, `create`, `update`, `remove`;
   the table name is the subject, bodies are the plain field object). A failed validation (`400`,
   `data.errors: [{field_name, message}]`) is shown next to the field; any other failure shows a fixed message.
-  Deleting asks for a confirmation in the row first. Pane decides who may read and write.
+  An edit reads the record with `getVersioned` (row and ETag) and saves with `If-Match`; a `412` means someone
+  else saved first, and the form says so. Deleting asks for a confirmation in the row first. Pane decides who may read and write.
 - Table creation and field changes are not here: migrations and Pane's maps are the source of truth. A table added
   through them appears in the menu and works with no Latte code change.
 

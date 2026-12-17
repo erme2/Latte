@@ -240,6 +240,9 @@ assert.match(form, /Record #\{mode\.key\}/)
 assert.match(form, />Delete<\/button>/)
 assert.match(form, /Delete this record\?/)
 assert.match(form, /crud\.remove\(table, mode\.key\)/)
+assert.match(form, /crud\.getVersioned\(table, mode\.key as string\)/)
+assert.match(form, /crud\.update\(table, mode\.key, body, etag\)/)
+assert.match(form, /paneErrorStatus\(error\) === 412/)
 assert.match(css, /\.record-section\[data-layout='horizontal'\] \{ grid-template-columns: 160px/)
 assert.match(css, /\.record-field\[data-width='half'\]/)
 assert.match(form, /<fieldset className="record-section"/)
@@ -270,7 +273,7 @@ const pane = createPaneClient(config)
 const calls = []
 let reply = null
 pane.defaults.adapter = async (request) => {
-  calls.push({ params: request.params, method: request.method, url: request.url, baseURL: request.baseURL, data: request.data })
+  calls.push({ headers: request.headers, params: request.params, method: request.method, url: request.url, baseURL: request.baseURL, data: request.data })
   const response = { headers: {}, config: request, statusText: '', ...reply }
   const accepted = request.validateStatus ?? ((status) => status >= 200 && status < 300)
   if (!accepted(response.status)) {
@@ -290,13 +293,20 @@ assert.equal(calls[1].url, '/crud/products')
 assert.equal(calls[1].baseURL, 'https://pane.example.test')
 assert.equal(calls[1].data, JSON.stringify({ name: 'Jam' }))
 reply = { status: 200, data: { status: 'OK', data: [{ id: 8, name: 'Honey' }] } }
-await crud.update('products', 8, { name: 'Honey' })
+await crud.update('products', 8, { name: 'Honey' }, '"v3"')
 assert.equal(calls[2].method, 'put')
 assert.equal(calls[2].url, '/crud/products/8')
-reply = { status: 204, data: '' }
+assert.equal(calls[2].headers['If-Match'], '"v3"')
 await crud.remove('products', 8)
 assert.equal(calls[3].method, 'delete')
 assert.equal(calls[3].url, '/crud/products/8')
+reply = { status: 200, headers: { etag: '"v4"' }, data: { status: 'OK', data: [{ id: 8, name: 'Honey' }] } }
+assert.deepEqual(await crud.getVersioned('products', 8), { row: { id: 8, name: 'Honey' }, etag: '"v4"' })
+reply = { status: 404, data: '' }
+assert.equal(await crud.getVersioned('products', 99), null)
+reply = { status: 200, data: { status: 'OK', data: [{ id: 8 }] } }
+await assert.rejects(() => crud.getVersioned('products', 8), /ETag/)
+reply = { status: 204, data: '' }
 
 // The search term goes to Pane as `q`; blank means no search, and it is cut to 200 characters.
 reply = { status: 200, data: { status: 'OK', data: [], pagination: { page: 1, limit: 25, total: 0 } } }
@@ -328,7 +338,7 @@ await assert.rejects(() => crud.remove('products', 1), (error) => !(error instan
 
 const before = calls.length
 await assert.rejects(() => crud.get('../users', 1), /stable map names/)
-await assert.rejects(() => crud.update('products', '', {}), /record key/)
+await assert.rejects(() => crud.update('products', '', {}, '"v1"'), /record key/)
 await assert.rejects(() => crud.create('Bad-Name', {}), /stable map names/)
 assert.equal(calls.length, before)
 // Read-only booleans carry the lock; radio groups carry the id and the error/required ARIA wiring.
