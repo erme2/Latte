@@ -2,6 +2,7 @@ import type { AxiosInstance } from 'axios'
 import type { LatteRuntimeConfig } from './types.js'
 import { rejectPaneAccessFailure } from './errors.js'
 import { isFieldName, isMapName } from './maps.js'
+import { requiredEtag } from './versioned.js'
 import axios from 'axios'
 
 // Pane's Story/Action/Mapper CRUD route (`GET /crud/{subject}`, docs/crud-authentication.md). It sits next to /api/v1
@@ -111,6 +112,17 @@ export function createCrudService(pane: AxiosInstance, config: LatteRuntimeConfi
       return Array.isArray(rows) && rows[0] ? (rows[0] as CrudRow) : null
     },
 
+    // One row and its ETag, for an edit: the ETag goes back to `update` so a record changed in between is not overwritten.
+    // Null when Pane has no row with that key.
+    async getVersioned(subject: string, key: string | number): Promise<{ row: CrudRow; etag: string } | null> {
+      const response = await pane
+        .get<{ data?: unknown }>(subjectKey(subject, key), { baseURL: root, validateStatus: (status) => status < 300 || status === 404 })
+        .catch(rejectCrudFailure)
+      if (response.status === 404) return null
+      const rows = response.data.data
+      return Array.isArray(rows) && rows[0] ? { row: rows[0] as CrudRow, etag: requiredEtag(response) } : null
+    },
+
     async create(subject: string, values: CrudRow): Promise<CrudRow | null> {
       if (!isMapName(subject)) throw new Error('Records are addressed by stable map names.')
       const response = await pane
@@ -120,9 +132,10 @@ export function createCrudService(pane: AxiosInstance, config: LatteRuntimeConfi
       return Array.isArray(rows) && rows[0] ? (rows[0] as CrudRow) : null
     },
 
-    async update(subject: string, key: string | number, values: CrudRow): Promise<CrudRow | null> {
+    // Pane answers 412 `version_conflict` when the record changed since `etag` was read (see `isVersionConflict`).
+    async update(subject: string, key: string | number, values: CrudRow, etag: string): Promise<CrudRow | null> {
       const response = await pane
-        .put<{ data?: unknown }>(subjectKey(subject, key), values, { baseURL: root })
+        .put<{ data?: unknown }>(subjectKey(subject, key), values, { baseURL: root, headers: { 'If-Match': etag } })
         .catch(rejectCrudFailure)
       const rows = response.data.data
       return Array.isArray(rows) && rows[0] ? (rows[0] as CrudRow) : null

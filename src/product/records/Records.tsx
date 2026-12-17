@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import {
   buildRecordView,
   CrudValidationError,
+  paneErrorStatus,
+  type CrudRow,
   recordFieldValue,
   recordFormBody,
   type RecordView,
@@ -17,10 +19,44 @@ type View = { status: 'loading' } | { status: 'error' } | { status: 'missing' } 
 type Mode = RecordMode
 type FormValues = Record<string, string | boolean>
 
-function RecordForm({ view, table, mode, context, onDone }: {
+// An edit reads the record and its ETag when it opens, so a save can't overwrite a change made in between.
+function EditRecord({ view, table, mode, context, onDone }: {
   view: RecordView
   table: string
   mode: Extract<Mode, { type: 'form' }>
+  context: Props['context']
+  onDone: () => void
+}) {
+  const { crud } = context.services
+  const [loaded, setLoaded] = useState<
+    { status: 'loading' } | { status: 'error' } | { status: 'ready'; row: CrudRow; etag: string }
+  >({ status: 'loading' })
+
+  useEffect(() => {
+    let current = true
+    crud.getVersioned(table, mode.key as string)
+      .then((found) => { if (current) setLoaded(found ? { status: 'ready', ...found } : { status: 'error' }) })
+      .catch(() => { if (current) setLoaded({ status: 'error' }) })
+    return () => { current = false }
+  }, [crud, table, mode.key])
+
+  if (loaded.status === 'loading') return <p role="status">Loading the record…</p>
+  if (loaded.status === 'error') {
+    return (
+      <div role="alert">
+        <p>Pane could not load the record.</p>
+        <button type="button" onClick={onDone}>Back to the list</button>
+      </div>
+    )
+  }
+  return <RecordForm view={view} table={table} mode={{ ...mode, row: loaded.row }} etag={loaded.etag} context={context} onDone={onDone} />
+}
+
+function RecordForm({ view, table, mode, etag, context, onDone }: {
+  view: RecordView
+  table: string
+  mode: Extract<Mode, { type: 'form' }>
+  etag: string | null
   context: Props['context']
   onDone: () => void
 }) {
@@ -64,13 +100,15 @@ function RecordForm({ view, table, mode, context, onDone }: {
     if (Object.keys(local).length > 0) { setFocusTick((tick) => tick + 1); return }
     setBusy(true)
     try {
-      if (mode.key === null) await crud.create(table, body)
-      else await crud.update(table, mode.key, body)
+      if (mode.key === null || etag === null) await crud.create(table, body)
+      else await crud.update(table, mode.key, body, etag)
       onDone()
     } catch (error) {
       if (error instanceof CrudValidationError) {
         setErrors(Object.fromEntries(error.errors.map((item) => [item.field, item.message])))
         setFocusTick((tick) => tick + 1)
+      } else if (paneErrorStatus(error) === 412) {
+        setFailure('Someone else changed this record. Go back and open it again to see their version, then make your change again.')
       } else {
         setFailure('Pane could not save the record. Try again.')
       }
@@ -269,7 +307,9 @@ export function Records({ context }: Props) {
   return (
     <section className="record-page" key={`${source}/${table}`}>
       {mode.type === 'form'
-        ? <RecordForm view={view.view} table={table} mode={mode} context={context} onDone={() => setMode({ type: 'list' })} />
+        ? mode.key === null
+          ? <RecordForm view={view.view} table={table} mode={mode} etag={null} context={context} onDone={() => setMode({ type: 'list' })} />
+          : <EditRecord view={view.view} table={table} mode={mode} context={context} onDone={() => setMode({ type: 'list' })} />
         : <RecordList view={view.view} table={table} context={context} onOpen={setMode} />}
     </section>
   )
