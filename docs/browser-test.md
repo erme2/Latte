@@ -8,7 +8,10 @@ It signs in with Pane's `pane:test-session` command, so no WorkOS login is neede
 
 1. A signed-in admin reaches the dashboard (`dashboard.png`).
 2. The declared `site.title` setting edited in two tabs (restored afterwards): the second save shows "Someone else changed this setting"
-   (`settings-conflict.png`). Latte#123 will add the same check for records.
+   (`settings-conflict.png`).
+3. The first record of the disposable `notes` table (see "Record fixture") opened in two tabs before either saves: the first save
+   works, the second shows "Someone else changed this record" (`records-conflict.png`), and a fresh read still shows the first
+   tab's title. The original title is put back afterwards, even when an assertion fails.
 
 Screenshots go to `browser-test-output/` (git-ignored); attach them to the pull request. The run exits
 non-zero when a test fails and lists any console errors it saw (the 412 the conflict test causes on purpose is ignored).
@@ -19,10 +22,19 @@ non-zero when a test fails and lists any console errors it saw (the 412 the conf
    and migrate it (`php artisan migrate`). See Pane's README, "Signing in from a browser test".
 2. Declare the test setting once:
    `php artisan settings:declare <latte>/scripts/browser-test-settings.json`.
+   Install the record fixture once (see "Record fixture"):
+   `APP_TABLE_PREFIX=bt_ php artisan app:install <latte>/scripts/browser-test-data`.
 3. Serve Pane on `http://localhost:8000` (for example `php -S localhost:8000 -t public public/index.php`).
 4. Build the shared package and start Latte: `npm run build --workspace @erme2/latte`, then `npm run dev`
    (the dev server proxies `/pane` to port 8000).
 5. Run `npm run test:browser -- --pane-dir=<path to the Pane checkout>`.
+
+## Record fixture
+
+`scripts/browser-test-data/` is an `app:install` data folder: a migration that creates the `bt_notes` table (`id`, `title`) with one
+row (`id` 1, "Browser test note"), and a map that makes it writable in Latte at `/records/install/notes`. It holds no secrets and
+exists only for this test. Run it against a throwaway local Pane with its own database, never against production or a shared dev
+install: the test edits that row (and puts it back).
 
 Once per machine: `npx playwright install chromium`.
 

@@ -53,7 +53,7 @@ async function test(name, run) {
     console.log(`ok   ${name}`)
   } catch (error) {
     failures.push(name)
-    console.log(`FAIL ${name}: ${error.message.split('\n')[0]}`)
+    console.log(`FAIL ${name}: ${error.message.split('\n').slice(0, 3).join(' | ')}`)
   }
 }
 
@@ -107,6 +107,56 @@ await test('settings: the second save from a stale tab shows the conflict messag
   await second.screenshot({ path: `${outputDir}/settings-conflict.png`, fullPage: true })
   await first.close()
   await second.close()
+})
+
+await test('records: the second save from a stale tab shows the conflict message', async () => {
+  const first = await context.newPage()
+  const second = await context.newPage()
+  watch(first)
+  watch(second)
+  // The fixture table comes from scripts/browser-test-data (app:install); its first row is "Browser test note".
+  const listUrl = `${latteUrl}/records/install/notes`
+  // The required marker is part of the label's text, so match the accessible name instead of the label.
+  const title = (page) => page.getByRole('textbox', { name: 'Title' })
+  const openFirstRecord = async (page) => {
+    await page.getByRole('button', { name: 'Edit' }).first().waitFor({ timeout: 15000 }).catch(() => {
+      throw new Error('the local Pane has no "notes" records (run app:install with scripts/browser-test-data)')
+    })
+    await page.getByRole('button', { name: 'Edit' }).first().click()
+    await title(page).waitFor({ timeout: 10000 })
+  }
+  await first.goto(listUrl)
+  await second.goto(listUrl)
+  // Both tabs open the record, and so read the same version, before the first one saves.
+  await openFirstRecord(first)
+  await openFirstRecord(second)
+  const original = await title(first).inputValue()
+  const stamp = Date.now()
+  try {
+    await title(first).fill(`first ${stamp}`)
+    await first.getByRole('button', { name: 'Save changes' }).click()
+    await first.getByRole('button', { name: 'New record' }).waitFor({ timeout: 10000 })
+    await title(second).fill(`second ${stamp}`)
+    await second.getByRole('button', { name: 'Save changes' }).click()
+    await second.getByRole('alert').filter({ hasText: 'Someone else changed this record' }).waitFor({ timeout: 10000 })
+    await second.screenshot({ path: `${outputDir}/records-conflict.png`, fullPage: true })
+    // A fresh read still shows the first tab's value: the stale save changed nothing.
+    await second.goto(listUrl)
+    await openFirstRecord(second)
+    const stored = await title(second).inputValue()
+    if (stored !== `first ${stamp}`) throw new Error(`the fresh read shows "${stored}", not the first save`)
+  } finally {
+    // Put the original title back so the run leaves the fixture as it found it, even when an assertion failed.
+    await first.goto(listUrl)
+    await openFirstRecord(first)
+    if ((await title(first).inputValue()) !== original) {
+      await title(first).fill(original)
+      await first.getByRole('button', { name: 'Save changes' }).click()
+      await first.getByRole('button', { name: 'New record' }).waitFor({ timeout: 10000 })
+    }
+    await first.close()
+    await second.close()
+  }
 })
 
 await browser.close()
