@@ -90,3 +90,18 @@ export function functionPathsFromRoutes(routes) {
 export function createProductServices(factory, platform) {
   return factory(platform)
 }
+
+// The fixed navigation entries to show: roles and enabled functions respected, and none
+// whose page the maps menu already links to (no duplicate Records entry).
+export function visibleNavigation(navigation, { hasRole, enabledFunctions, menu }) {
+  const menuPaths = new Set()
+  for (const item of menu ?? []) {
+    menuPaths.add(item.path)
+    for (const child of item.children ?? []) menuPaths.add(child.path)
+  }
+  return navigation.filter((item) => {
+    if (item.roles && !hasRole(item.roles)) return false
+    if (item.function && !enabledFunctions?.has(item.function)) return false
+    return !(item.function && menuPaths.has(item.path))
+  })
+}

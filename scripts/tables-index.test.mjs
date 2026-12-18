@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { buildTablesIndex, filterTablesIndex } from '../packages/latte-core/dist/index.js'
-import { functionPathsFromRoutes, resolveProductRoute } from '../src/product/runtime.mjs'
+import { functionPathsFromRoutes, resolveProductRoute, visibleNavigation } from '../src/product/runtime.mjs'
 
 // All tables page (Latte#110): rows from the maps' tables, counts are read per row by the page.
 const table = (name, ui, over = {}) => ({
@@ -44,5 +44,16 @@ const on = new Set(['records'])
 assert.equal(resolveProductRoute(routes, '/records', 'user', on).route.id, 'records-index')
 assert.equal(resolveProductRoute(routes, '/records/app/orders', 'user', on).route.id, 'records')
 assert.equal(resolveProductRoute(routes, '/records', 'user', new Set()).status, 'not_found')
+
+// Fixed Records entry (Latte#146): one entry with records on, none when off, none when the menu has it.
+const nav = [{ id: 'records', path: '/records', function: 'records' }, { id: 'maps', path: '/maps', roles: ['admin'] }]
+const as = (role) => (roles) => roles.includes(role)
+const ids = (menu, fns, role = 'admin') => visibleNavigation(nav, { hasRole: as(role), enabledFunctions: fns, menu }).map((i) => i.id)
+assert.deepEqual(ids([], on), ['records', 'maps'])
+assert.deepEqual(ids([], new Set()), ['maps'])
+assert.deepEqual(ids([], null), ['maps'])
+assert.deepEqual(ids([{ path: '/records', children: [] }], on), ['maps'])
+assert.deepEqual(ids([{ path: '/x', children: [{ path: '/records' }] }], on), ['maps'])
+assert.deepEqual(ids([{ path: '/x', children: [] }], on, 'user'), ['records'])
 
 console.log('tables index ok')

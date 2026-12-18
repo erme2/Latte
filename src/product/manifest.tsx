@@ -64,6 +64,7 @@ export const product = defineLatteProduct<ProductServices>({
   // The menu comes from the install's maps. List here only the always-on
   // entries, such as the maps, menu and settings editors.
   navigation: [
+    { id: 'records', label: 'Records', path: '/records', function: 'records' },
     { id: 'maps', label: 'Maps', path: '/maps', roles: ['admin'] },
     { id: 'settings', label: 'Settings', path: '/settings', roles: ['admin'] },
   ],

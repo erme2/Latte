@@ -22,3 +22,11 @@ export function createProductServices<Platform, Services>(
   factory: (platform: Platform) => Services,
   platform: Platform,
 ): Services
+export function visibleNavigation<Item extends { path: string; roles?: readonly string[]; function?: string }>(
+  navigation: readonly Item[],
+  options: {
+    hasRole: (roles: readonly string[]) => boolean
+    enabledFunctions?: ReadonlySet<string> | null
+    menu?: readonly { path: string; children?: readonly { path: string }[] }[]
+  },
+): Item[]
