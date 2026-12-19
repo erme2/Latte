@@ -1,6 +1,6 @@
 -- migrate:up
 CREATE TABLE {{prefix}}notes (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id INTEGER PRIMARY KEY,
   title VARCHAR(100) NOT NULL
 );
 
