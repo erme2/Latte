@@ -45,6 +45,11 @@ function watch(page) {
     if (message.type() === 'error' && !message.text().includes('412')) consoleErrors.push(message.text())
   })
   page.on('pageerror', (error) => consoleErrors.push(error.message))
+  // Failed requests, with their address: a 4xx or 5xx from Pane should show up here, not only as a bare console line.
+  page.on('response', (response) => {
+    const { pathname, search } = new URL(response.url())
+    if (response.status() >= 400 && response.status() !== 412) consoleErrors.push(`${response.status()} ${response.request().method()} ${pathname}${search}`)
+  })
 }
 
 async function test(name, run) {
@@ -156,6 +161,63 @@ await test('records: the second save from a stale tab shows the conflict message
     }
     await first.close()
     await second.close()
+  }
+})
+
+await test('records: from the shell, browse pages, search and edit a row', async () => {
+  const page = await context.newPage()
+  watch(page)
+  const records = page.getByRole('table', { name: 'Browser test notes records' })
+  const rowFor = (text) => records.locator('tr').filter({ hasText: text })
+  const stamp = Date.now()
+  let renamed = false
+  try {
+    await page.goto(`${latteUrl}/dashboard`)
+    // The shell's Records entry, then the table (the same path a person takes).
+    await page.getByRole('link', { name: 'Records', exact: true }).first().click()
+    await page.locator('a[href="/records/install/notes"]').first().click()
+    await records.waitFor({ timeout: 15000 })
+    await records.getByText('Browser test note', { exact: true }).waitFor()
+    // Two pages of ten: Next shows the second page, Previous returns to the first.
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await rowFor('Note 11').waitFor({ timeout: 10000 })
+    if (await rowFor('Browser test note').count() !== 0) throw new Error('page 2 still shows page 1 rows')
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
+    await rowFor('Browser test note').waitFor({ timeout: 10000 })
+    // Search uses Pane's q: one matching row, then clearing it lists the table again.
+    await page.getByRole('searchbox', { name: 'Search browser test notes' }).fill('Note 15')
+    await rowFor('Note 15').waitFor({ timeout: 10000 })
+    if (await records.locator('tbody tr').count() !== 1) throw new Error('search for "Note 15" did not return one row')
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await rowFor('Note 02').waitFor({ timeout: 10000 })
+    // Edit a row from the list: the form opens prefilled, and the saved change shows in the list after a reload.
+    await rowFor('Note 02').getByRole('button', { name: 'Edit' }).click()
+    const title = page.getByRole('textbox', { name: 'Title' })
+    await title.waitFor({ timeout: 10000 })
+    if ((await title.inputValue()) !== 'Note 02') throw new Error('the edit form is not prefilled with "Note 02"')
+    await title.fill(`Note 02 edited ${stamp}`)
+    renamed = true
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await page.getByRole('button', { name: 'New record' }).waitFor({ timeout: 10000 })
+    await page.reload()
+    await rowFor(`Note 02 edited ${stamp}`).waitFor({ timeout: 10000 })
+    // Back out of an edit without changing anything: the same table comes back.
+    await rowFor(`Note 02 edited ${stamp}`).getByRole('button', { name: 'Edit' }).click()
+    await title.waitFor({ timeout: 10000 })
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await records.waitFor({ timeout: 10000 })
+    await page.screenshot({ path: `${outputDir}/records-journey.png`, fullPage: true })
+  } finally {
+    // Put the title back so the run leaves the fixture as it found it.
+    if (renamed) {
+      await page.goto(`${latteUrl}/records/install/notes`)
+      await records.waitFor({ timeout: 15000 })
+      await rowFor(`Note 02 edited ${stamp}`).getByRole('button', { name: 'Edit' }).click()
+      await page.getByRole('textbox', { name: 'Title' }).fill('Note 02')
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await page.getByRole('button', { name: 'New record' }).waitFor({ timeout: 10000 })
+    }
+    await page.close()
   }
 })
 

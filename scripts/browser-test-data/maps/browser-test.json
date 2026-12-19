@@ -5,10 +5,31 @@
       "name": "notes",
       "sql_name": "bt_notes",
       "description": "Disposable table for the browser test (npm run test:browser)",
-      "ui": { "label": "Browser test notes" },
+      "ui": {
+        "label": "Browser test notes",
+        "list": {
+          "page_size": 10
+        }
+      },
       "fields": [
-        { "name": "id", "type": "number", "primary": true },
-        { "name": "title", "type": "string", "ui": { "label": "Title" }, "validations": [{ "rule": "max", "value": 100 }] }
+        {
+          "name": "id",
+          "type": "number",
+          "primary": true
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "ui": {
+            "label": "Title"
+          },
+          "validations": [
+            {
+              "rule": "max",
+              "value": 100
+            }
+          ]
+        }
       ]
     }
   ]
