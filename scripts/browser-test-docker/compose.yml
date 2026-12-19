@@ -1,0 +1,8 @@
+# Throwaway database for the browser test against Pane in Docker. Use it with Pane's own compose file:
+#   docker compose -f <pane>/docker-compose.yml -f <latte>/scripts/browser-test-docker/compose.yml up -d
+# The app container then uses pane_browser_test instead of the shared dev database (laravel). The
+# browser test writes only to bt_* tables and one declared test setting; see docs/browser-test.md.
+services:
+  app:
+    environment:
+      DB_DATABASE: pane_browser_test
