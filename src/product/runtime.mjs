@@ -90,3 +90,14 @@ export function functionPathsFromRoutes(routes) {
 export function createProductServices(factory, platform) {
   return factory(platform)
 }
+
+// The fallback Records link: shown when the records function is on and the maps menu has no
+// link to its page (top level or child), so there is never a duplicate link.
+export function recordsLink({ functionPaths, enabledFunctions, menu }) {
+  const path = functionPaths.records
+  if (!path || !enabledFunctions?.has('records')) return null
+  for (const item of menu ?? []) {
+    if (item.path === path || (item.children ?? []).some((child) => child.path === path)) return null
+  }
+  return { id: 'records', label: 'Records', path }
+}

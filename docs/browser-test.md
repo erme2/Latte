@@ -12,6 +12,10 @@ It signs in with Pane's `pane:test-session` command, so no WorkOS login is neede
 3. The first record of the disposable `notes` table (see "Record fixture") opened in two tabs before either saves: the first save
    works, the second shows "Someone else changed this record" (`records-conflict.png`), and a fresh read still shows the first
    tab's title. The original title is put back afterwards, even when an assertion fails.
+4. From the shell (the Records entry, then the table), the `notes` table (`ui.list.page_size` 10, 16 rows): Next shows
+   the second page and Previous the first; a search for "Note 15" returns one row and "Clear search" lists the table again;
+   Edit opens the row prefilled, a changed title shows in the list after a reload, and Cancel returns to the list
+   (`records-journey.png`). The title is put back afterwards.
 
 Screenshots go to `browser-test-output/` (git-ignored); attach them to the pull request. The run exits
 non-zero when a test fails and lists any console errors it saw (the 412 the conflict test causes on purpose is ignored).

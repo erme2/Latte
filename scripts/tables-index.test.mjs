@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { buildTablesIndex, filterTablesIndex } from '../packages/latte-core/dist/index.js'
-import { functionPathsFromRoutes, resolveProductRoute } from '../src/product/runtime.mjs'
+import { functionPathsFromRoutes, recordsLink, resolveProductRoute } from '../src/product/runtime.mjs'
 
 // All tables page (Latte#110): rows from the maps' tables, counts are read per row by the page.
 const table = (name, ui, over = {}) => ({
@@ -44,5 +44,15 @@ const on = new Set(['records'])
 assert.equal(resolveProductRoute(routes, '/records', 'user', on).route.id, 'records-index')
 assert.equal(resolveProductRoute(routes, '/records/app/orders', 'user', on).route.id, 'records')
 assert.equal(resolveProductRoute(routes, '/records', 'user', new Set()).status, 'not_found')
+
+// Fixed Records entry (Latte#146): one entry with records on, none when off, none when the menu has it.
+const fp = functionPathsFromRoutes(routes)
+const link = (menu, fns) => recordsLink({ functionPaths: fp, enabledFunctions: fns, menu })?.path ?? null
+assert.equal(link([], on), '/records')
+assert.equal(link([], new Set()), null)
+assert.equal(link([], null), null)
+assert.equal(link([{ path: '/records', children: [] }], on), null)
+assert.equal(link([{ path: '/x', children: [{ path: '/records' }] }], on), null)
+assert.equal(link([{ path: '/x', children: [] }], on), '/records')
 
 console.log('tables index ok')

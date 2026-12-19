@@ -18,6 +18,11 @@ export function resolveProductRoute<Route extends RouteLike>(
 export function functionPathsFromRoutes<Route extends RouteLike>(
   routes: readonly Route[],
 ): Partial<Record<NonNullable<Route['function']>, string>>
+export function recordsLink(options: {
+  functionPaths: Record<string, string>
+  enabledFunctions?: ReadonlySet<string> | null
+  menu?: readonly { path: string; children?: readonly { path: string }[] }[]
+}): { id: string; label: string; path: string } | null
 export function createProductServices<Platform, Services>(
   factory: (platform: Platform) => Services,
   platform: Platform,
