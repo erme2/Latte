@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from '../../navigation'
 import {
   buildMapBody,
   buildMapEdit,
@@ -69,7 +70,7 @@ export function MapsList({ context }: Props) {
                     <td>{table.ui?.label?.trim() || table.table}{table.system ? ' (system)' : ''}</td>
                     <td>{table.source}</td>
                     <td>{table.version}</td>
-                    <td><a className="button secondary" href={mapEditorPath(table.source, table.table)}>{table.system ? 'View' : 'Edit'}</a></td>
+                    <td><Link className="button secondary" href={mapEditorPath(table.source, table.table)}>{table.system ? 'View' : 'Edit'}</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -394,7 +395,7 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
       {failure ? <p role="alert">{failure}</p> : null}
       <div className="record-actions">
         {!readOnly ? <button className="button" type="submit" disabled={busy}>Save map</button> : null}
-        <a className="button secondary" href="/maps">Back to maps</a>
+        <Link className="button secondary" href="/maps">Back to maps</Link>
       </div>
     </form>
   )

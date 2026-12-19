@@ -221,6 +221,91 @@ await test('records: from the shell, browse pages, search and edit a row', async
   }
 })
 
+await test('shell: in-app navigation keeps the document, the shell and the session (Back/Forward included)', async () => {
+  const page = await context.newPage()
+  watch(page)
+  let sessionChecks = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/api/v1/session') && request.method() === 'GET') sessionChecks += 1
+  })
+  const records = page.getByRole('table', { name: 'Browser test notes records' })
+  try {
+    await page.goto(`${latteUrl}/dashboard`)
+    await page.getByRole('button', { name: 'Sign out' }).waitFor({ timeout: 15000 })
+    // Marks this document and the shell element: a reload or a remount would lose them.
+    await page.evaluate(() => {
+      window.__latteDocument = 'same'
+      document.querySelector('.shell').dataset.mounted = 'same'
+      window.__checkingSeen = false
+      new MutationObserver(() => {
+        if (document.body.innerText.includes('Checking your Pane session')) window.__checkingSeen = true
+      }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    })
+    const checksAfterLoad = sessionChecks
+    // Dashboard -> Records -> All tables -> table -> Edit -> Cancel, then Back/Forward.
+    await page.getByRole('link', { name: 'Records', exact: true }).first().click()
+    await page.waitForURL('**/records')
+    await page.locator('a[href="/records/install/notes"]').first().click()
+    await page.waitForURL('**/records/install/notes')
+    await records.waitFor({ timeout: 15000 })
+    await records.locator('tr').filter({ hasText: 'Browser test note' }).getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('textbox', { name: 'Title' }).waitFor({ timeout: 10000 })
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await records.waitFor({ timeout: 10000 })
+    await page.goBack()
+    await page.waitForURL('**/records')
+    if ((await page.locator('nav a[aria-current="page"]').count()) === 0) throw new Error('the active menu entry is not set after Back')
+    await page.goForward()
+    await page.waitForURL('**/records/install/notes')
+    const state = await page.evaluate(() => ({
+      documentKept: window.__latteDocument === 'same',
+      shellKept: document.querySelector('.shell')?.dataset.mounted === 'same',
+      checkingSeen: window.__checkingSeen,
+    }))
+    if (!state.documentKept) throw new Error('the document reloaded during in-app navigation')
+    if (!state.shellKept) throw new Error('the shell was remounted during in-app navigation')
+    if (state.checkingSeen) throw new Error('"Checking your Pane session" showed between pages')
+    if (sessionChecks !== checksAfterLoad) throw new Error(`navigation made ${sessionChecks - checksAfterLoad} extra session check(s)`)
+    // A hard refresh on a direct record URL still bootstraps with Pane.
+    await page.reload()
+    await records.waitFor({ timeout: 15000 })
+    await page.screenshot({ path: `${outputDir}/shell-navigation.png`, fullPage: true })
+  } finally {
+    await page.close()
+  }
+})
+
+await test('shell: an expired session starts exactly one sign-in, even when several requests fail together', async () => {
+  const expiredContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  await expiredContext.addCookies([sessionCookie()])
+  await expiredContext.route('**/latte-config.json', async (route) => {
+    const response = await route.fetch()
+    const config = await response.json()
+    await route.fulfill({ response, json: { ...config, expectedOrigin: new URL(latteUrl).origin } })
+  })
+  const page = await expiredContext.newPage()
+  watch(page)
+  // Count the sign-in starts the app makes while the session is gone.
+  let signInStarts = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/api/v1/auth/login-intents')) signInStarts += 1
+  })
+  try {
+    await page.goto(`${latteUrl}/dashboard`)
+    await page.getByRole('button', { name: 'Sign out' }).waitFor({ timeout: 15000 })
+    // Expire the session locally, then make the app fire several requests at once.
+    await expiredContext.clearCookies()
+    await page.getByRole('link', { name: 'Records', exact: true }).first().click()
+    // The app then leaves for the sign-in page, so wait on the request count, not on a heading.
+    await page.waitForRequest((request) => request.url().endsWith('/api/v1/auth/login-intents'), { timeout: 15000 })
+    await page.waitForTimeout(2000)
+    if (signInStarts !== 1) throw new Error(`expected one sign-in start, saw ${signInStarts}`)
+  } finally {
+    await page.close()
+    await expiredContext.close()
+  }
+})
+
 await browser.close()
 
 if (consoleErrors.length > 0) {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from '../../navigation'
 import { buildTablesIndex, filterTablesIndex, type TablesIndexRow } from '@erme2/latte'
 import type { ProductPageProps } from '../contract'
 import type { ProductServices } from '../services'
@@ -45,7 +46,7 @@ export function TablesIndex({ context }: Props) {
   return (
     <section className="record-page tables-index">
       <nav className="breadcrumb" aria-label="Breadcrumb">
-        <a href="/dashboard">Home</a>
+        <Link href="/dashboard">Home</Link>
         <span aria-hidden="true"> › </span>
         <span aria-current="page">All tables</span>
       </nav>
@@ -98,7 +99,7 @@ export function TablesIndex({ context }: Props) {
                   <td><span className="tables-pill">{row.source}</span></td>
                   <td>{countText(row)}</td>
                   <td>v{row.version}</td>
-                  <td><a className="button secondary" href={row.path}>Open <span aria-hidden="true">›</span></a></td>
+                  <td><Link className="button secondary" href={row.path}>Open <span aria-hidden="true">›</span></Link></td>
                 </tr>
               ))}
             </tbody>
@@ -106,11 +107,11 @@ export function TablesIndex({ context }: Props) {
           <ul className="tables-list">
             {shown.map((row) => (
               <li key={rowKey(row)}>
-                <a href={row.path}>
+                <Link href={row.path}>
                   <strong>{row.label}</strong>
                   <small>{countText(row)} records · {row.source}/{row.table}</small>
                   <span aria-hidden="true">›</span>
-                </a>
+                </Link>
               </li>
             ))}
           </ul>

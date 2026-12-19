@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from '../../navigation'
 import { createPortal } from 'react-dom'
 import {
   buildRecordView,
@@ -224,9 +225,9 @@ function RecordForm({ view, table, mode, etag, context, onDone }: {
         backSlot,
       ) : null}
       <nav className="breadcrumb" aria-label="Breadcrumb">
-        <a href="/dashboard">Home</a>
+        <Link href="/dashboard">Home</Link>
         <span aria-hidden="true"> › </span>
-        <a href="/records">All tables</a>
+        <Link href="/records">All tables</Link>
         <span aria-hidden="true"> › </span>
         <button className="record-link" type="button" disabled={busy} onClick={leave}>{view.title}</button>
         <span aria-hidden="true"> › </span>
