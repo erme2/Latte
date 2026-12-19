@@ -923,6 +923,13 @@
 .tables-table { width: 100%; border-collapse: collapse; border: 1px solid var(--color-border); background: var(--color-surface); }
 .tables-table th, .tables-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
 .tables-table th { color: var(--color-text-muted); font-size: 13px; font-weight: 600; }
+/* Source, Records, Map and Open stay on one line; Table and Description absorb the width changes. */
+.tables-table th:nth-child(n+3), .tables-table td:nth-child(n+3) { white-space: nowrap; overflow-wrap: normal; }
+.tables-table th:nth-child(4), .tables-table td:nth-child(4) { min-width: 9ch; font-variant-numeric: tabular-nums; }
+.tables-table th:nth-child(6), .tables-table td:nth-child(6) { width: 1%; text-align: right; }
+.tables-table th:nth-child(1), .tables-table td:nth-child(1) { min-width: 11rem; }
+.tables-table th:nth-child(2), .tables-table td:nth-child(2) { min-width: 7rem; }
+.tables-table .button { white-space: nowrap; }
 .tables-table td strong, .tables-table td small { display: block; }
 .tables-table td small, .tables-list small { color: var(--color-text-muted); }
 .tables-pill { padding: 2px 10px; border-radius: 999px; background: var(--color-border); font-size: 13px; }
