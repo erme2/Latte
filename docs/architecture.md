@@ -85,6 +85,7 @@ What a derived application copies and owns.
 | Path | Responsibility |
 | --- | --- |
 | `src/main.tsx` | Entry point: loads config, checks the origin, builds the runtime and renders `App`, or a configuration error page; renders `ReleaseBadge` in its own root |
+| `src/navigation.tsx` | Client-side navigation: `useLocationPath`, `navigate`, `Link` |
 | `src/App.tsx` | Shell: sign-in status screen, top bar, role-filtered navigation, route resolution, page rendering |
 | `src/auth/lifecycle.mjs` | Sign-in lifecycle steps (`authenticate`, `beginSignIn`, `handlePaneFailure`, `logout`, `retryAuthentication`), written without React so they can be tested directly |
 | `src/auth/useLatteAuthentication.ts` | React hook that runs the lifecycle and adds a Pane response interceptor while signed in |
@@ -115,13 +116,19 @@ What a derived application copies and owns.
   with "Application configuration error" if it is invalid or the page is served from another
   origin than `expectedOrigin`. `createLatteRuntime` then builds, once, the Pane client, the maps
   service, the auth service and the product services.
-- **Routing.** There is no router library. `App` resolves `window.location.pathname` against
-  `product.routes` with `resolveProductRoute` on each render. Patterns use whole-segment
+- **Routing.** There is no router library. `src/navigation.tsx` keeps the real URL path in the browser's
+  History API: `useLocationPath` re-renders `App` after every in-app navigation and Back/Forward, and `App`
+  resolves that path against `product.routes` with `resolveProductRoute`. Patterns use whole-segment
   parameters (`/items/:itemId`); values are decoded into `context.params`. Unmatched
   paths and bad encodings render `notFoundPage`; a role mismatch renders `forbiddenPage` without
-  rendering the page. Navigation is plain `<a href>` links, so moving between pages reloads the
-  app. `defineLatteProduct` rejects duplicate routes, a `defaultPath` with no route, and navigation
-  pointing at an undeclared route.
+  rendering the page. Internal links use `Link`, which handles only a plain left click on a same-origin,
+  same-tab link; modified clicks, `target="_blank"`, downloads and external links keep the browser's
+  behavior. So moving between pages does not reload the document: the shell, the maps and the session stay
+  mounted, and the page is remounted per path (`key`). The session is checked once when the app starts;
+  expiry is caught by the Pane response interceptor, which starts a single sign-in redirect. A hard reload,
+  a direct link, a sign-in callback and an invitation link still bootstrap with Pane first, and protected content
+  never renders before the first verified session. `defineLatteProduct` rejects duplicate routes, a
+  `defaultPath` with no route, and navigation pointing at an undeclared route.
 - **State.** No global store and no client cache. Sign-in state lives in `useLatteAuthentication`.
   Each feature keeps its own state in a hook (for example the members hook), and
   re-reads from Pane after each change instead of updating local copies. Nothing is kept in

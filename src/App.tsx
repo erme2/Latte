@@ -3,6 +3,7 @@ import { hasUserRole, mapsRecordPath } from '@erme2/latte'
 import { useLatteAuthentication } from './auth/useLatteAuthentication'
 import type { LatteProduct, LatteRuntime, ProductContext } from './product/contract'
 import { functionPathsFromRoutes, recordsLink, resolveProductRoute } from './product/runtime.mjs'
+import { Link, useLocationPath } from './navigation'
 import { useMapsShell } from './shell/useMapsShell'
 import { currentTheme, setTheme, subscribeTheme } from './theme'
 import './App.css'
@@ -49,6 +50,7 @@ export default function App<Services extends object>({ runtime, product }: Props
     () => ({ functionPaths: functionPathsFromRoutes(product.routes) }),
     [product.routes],
   )
+  const path = useLocationPath()
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
@@ -58,6 +60,9 @@ export default function App<Services extends object>({ runtime, product }: Props
   const fallbackRecordsLink = maps.status === 'ready'
     ? recordsLink({ functionPaths: shellOptions.functionPaths, enabledFunctions: maps.shell.enabledFunctions, menu: maps.shell.menu })
     : null
+
+  // A new page starts at the top, as a page load would.
+  useEffect(() => { window.scrollTo(0, 0) }, [path])
 
   useEffect(() => {
     try {
@@ -117,7 +122,7 @@ export default function App<Services extends object>({ runtime, product }: Props
 
   const resolution = resolveProductRoute(
     product.routes,
-    window.location.pathname,
+    path,
     session.data.user.attributes.role,
     maps.status === 'ready' ? maps.shell.enabledFunctions : null,
   )
@@ -147,9 +152,9 @@ export default function App<Services extends object>({ runtime, product }: Props
       <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="sidebar" id="sidebar" ref={sidebarRef}>
         <div className="sidebar-head">
-          <a className="sidebar-brand" href={product.defaultPath}>
+          <Link className="sidebar-brand" href={product.defaultPath}>
             <img className="brand-logo" src={brand.logoUrl ?? '/latte-logo.svg'} alt={brandName} width="168" height="67" />
-          </a>
+          </Link>
           <button
             className="sidebar-toggle"
             type="button"
@@ -166,11 +171,11 @@ export default function App<Services extends object>({ runtime, product }: Props
           {maps.status === 'ready'
             ? maps.shell.menu.map((item) => (
               <span className="nav-group" key={item.key} data-icon={item.icon ?? undefined}>
-                <a href={item.path} aria-current={window.location.pathname === item.path ? 'page' : undefined}>{item.label}</a>
+                <Link href={item.path} aria-current={path === item.path ? 'page' : undefined}>{item.label}</Link>
                 {item.children.map((child) => (
-                  <a className="nav-child" href={child.path} key={child.key} data-icon={child.icon ?? undefined} aria-current={window.location.pathname === child.path ? 'page' : undefined}>
+                  <Link className="nav-child" href={child.path} key={child.key} data-icon={child.icon ?? undefined} aria-current={path === child.path ? 'page' : undefined}>
                     {child.label}
-                  </a>
+                  </Link>
                 ))}
               </span>
             ))
@@ -179,18 +184,18 @@ export default function App<Services extends object>({ runtime, product }: Props
             ? (
               <span className="nav-group" aria-label="Records" role="group">
                 {(product.recordMenu ?? []).map((item) => (
-                  <a className="nav-child" href={mapsRecordPath(item.source, item.table)} key={item.id}>{item.label}</a>
+                  <Link className="nav-child" href={mapsRecordPath(item.source, item.table)} key={item.id}>{item.label}</Link>
                 ))}
               </span>
             )
             : null}
           {fallbackRecordsLink
-            ? <a href={fallbackRecordsLink.path} aria-current={window.location.pathname === fallbackRecordsLink.path ? 'page' : undefined}>{fallbackRecordsLink.label}</a>
+            ? <Link href={fallbackRecordsLink.path} aria-current={path === fallbackRecordsLink.path ? 'page' : undefined}>{fallbackRecordsLink.label}</Link>
             : null}
           {product.navigation
             .filter((item) => !item.roles || hasUserRole(session, item.roles))
             .map((item) => (
-              <a href={item.path} key={item.id} aria-current={window.location.pathname === item.path ? 'page' : undefined}>{item.label}</a>
+              <Link href={item.path} key={item.id} aria-current={path === item.path ? 'page' : undefined}>{item.label}</Link>
             ))}
         </nav>
       </aside>
@@ -225,7 +230,7 @@ export default function App<Services extends object>({ runtime, product }: Props
             : null}
           {maps.status === 'loading'
             ? <p aria-live="polite">Loading…</p>
-            : Page ? <Page context={context} /> : <h2>Page not found</h2>}
+            : Page ? <Page key={path} context={context} /> : <h2>Page not found</h2>}
         </main>
       </div>
     </div>

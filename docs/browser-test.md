@@ -16,6 +16,11 @@ It signs in with Pane's `pane:test-session` command, so no WorkOS login is neede
    the second page and Previous the first; a search for "Note 15" returns one row and "Clear search" lists the table again;
    Edit opens the row prefilled, a changed title shows in the list after a reload, and Cancel returns to the list
    (`records-journey.png`). The title is put back afterwards.
+5. Shell navigation (`shell-navigation.png`): Dashboard, Records, All tables, the `notes` table, Edit, Cancel, then Back and Forward.
+   The document is never reloaded, the shell element stays mounted, "Checking your Pane session" never shows, no extra
+   `/session` request is made, and the active menu entry follows the URL. A hard refresh of the table URL still loads it.
+6. Session expiry: with the session cookie cleared, the next navigation makes several requests that fail together and the app
+   starts exactly one sign-in (one `login-intents` request).
 
 Screenshots go to `browser-test-output/` (git-ignored); attach them to the pull request. The run exits
 non-zero when a test fails and lists any console errors it saw (the 412 the conflict test causes on purpose is ignored).
