@@ -50,8 +50,6 @@ export type NavigationItem = {
   label: string
   path: `/${string}`
   roles?: readonly UserRole[]
-  // Shown only while the install has this maps function on, and not when the maps menu already links to the path.
-  function?: MapFunctionKey
 }
 
 // A fixed entry that opens the record list of one table, by the stable names its map uses.

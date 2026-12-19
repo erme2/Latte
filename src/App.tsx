@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { hasUserRole, mapsRecordPath, type UserRole } from '@erme2/latte'
+import { hasUserRole, mapsRecordPath } from '@erme2/latte'
 import { useLatteAuthentication } from './auth/useLatteAuthentication'
 import type { LatteProduct, LatteRuntime, ProductContext } from './product/contract'
-import { functionPathsFromRoutes, resolveProductRoute, visibleNavigation } from './product/runtime.mjs'
+import { functionPathsFromRoutes, recordsLink, resolveProductRoute } from './product/runtime.mjs'
 import { useMapsShell } from './shell/useMapsShell'
 import { currentTheme, setTheme, subscribeTheme } from './theme'
 import './App.css'
@@ -55,6 +55,9 @@ export default function App<Services extends object>({ runtime, product }: Props
   const sidebarRef = useRef<HTMLElement>(null)
   const drawerWasOpen = useRef(false)
   const maps = useMapsShell(runtime.maps, shellOptions, authState === 'authenticated' && session !== null)
+  const fallbackRecordsLink = maps.status === 'ready'
+    ? recordsLink({ functionPaths: shellOptions.functionPaths, enabledFunctions: maps.shell.enabledFunctions, menu: maps.shell.menu })
+    : null
 
   useEffect(() => {
     try {
@@ -181,11 +184,11 @@ export default function App<Services extends object>({ runtime, product }: Props
               </span>
             )
             : null}
-          {visibleNavigation(product.navigation, {
-            hasRole: (roles) => hasUserRole(session, roles as readonly UserRole[]),
-            enabledFunctions: maps.status === 'ready' ? maps.shell.enabledFunctions : null,
-            menu: maps.status === 'ready' ? maps.shell.menu : [],
-          })
+          {fallbackRecordsLink
+            ? <a href={fallbackRecordsLink.path} aria-current={window.location.pathname === fallbackRecordsLink.path ? 'page' : undefined}>{fallbackRecordsLink.label}</a>
+            : null}
+          {product.navigation
+            .filter((item) => !item.roles || hasUserRole(session, item.roles))
             .map((item) => (
               <a href={item.path} key={item.id} aria-current={window.location.pathname === item.path ? 'page' : undefined}>{item.label}</a>
             ))}

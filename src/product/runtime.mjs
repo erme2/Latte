@@ -91,17 +91,13 @@ export function createProductServices(factory, platform) {
   return factory(platform)
 }
 
-// The fixed navigation entries to show: roles and enabled functions respected, and none
-// whose page the maps menu already links to (no duplicate Records entry).
-export function visibleNavigation(navigation, { hasRole, enabledFunctions, menu }) {
-  const menuPaths = new Set()
+// The fallback Records link: shown when the records function is on and the maps menu has no
+// link to its page (top level or child), so there is never a duplicate link.
+export function recordsLink({ functionPaths, enabledFunctions, menu }) {
+  const path = functionPaths.records
+  if (!path || !enabledFunctions?.has('records')) return null
   for (const item of menu ?? []) {
-    menuPaths.add(item.path)
-    for (const child of item.children ?? []) menuPaths.add(child.path)
+    if (item.path === path || (item.children ?? []).some((child) => child.path === path)) return null
   }
-  return navigation.filter((item) => {
-    if (item.roles && !hasRole(item.roles)) return false
-    if (item.function && !enabledFunctions?.has(item.function)) return false
-    return !(item.function && menuPaths.has(item.path))
-  })
+  return { id: 'records', label: 'Records', path }
 }
