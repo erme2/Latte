@@ -36,10 +36,36 @@ export function buildTablesIndex(tables: readonly MapTableSummary[]): TablesInde
 
 // Rows whose label, name or source contains the search text (case-insensitive) and that match
 // the source ('' = every source); a blank search keeps all rows.
-export function filterTablesIndex(rows: readonly TablesIndexRow[], search: string, source: string): TablesIndexRow[] {
+export function filterTablesIndex<Row extends TablesIndexRow>(rows: readonly Row[], search: string, source: string): Row[] {
   const needle = search.trim().toLowerCase()
   return rows.filter((row) => {
     if (source !== '' && row.source !== source) return false
     return needle === '' || [row.label, row.source + '/' + row.table].join(' ').toLowerCase().includes(needle)
   })
+}
+
+export type MapsIndexRow = TablesIndexRow & { system: boolean }
+
+/**
+ * The rows of the admin Maps index (Latte#153): every map the caller can see, system maps
+ * included. `path` is the map editor (read-only view for a system map), not the records page.
+ */
+export function buildMapsIndex(tables: readonly MapTableSummary[]): MapsIndexRow[] {
+  const rows: MapsIndexRow[] = []
+
+  for (const table of tables) {
+    if (!isMapName(table.source) || !isMapName(table.table)) continue
+    const label = typeof table.ui?.label === 'string' ? table.ui.label.trim() : ''
+    rows.push({
+      source: table.source,
+      table: table.table,
+      label: label || table.table,
+      description: null,
+      version: table.version,
+      system: table.system === true,
+      path: `/maps/${encodeURIComponent(table.source)}/${encodeURIComponent(table.table)}`,
+    })
+  }
+
+  return rows.sort((left, right) => left.label.localeCompare(right.label) || left.table.localeCompare(right.table))
 }

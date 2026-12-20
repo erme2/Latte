@@ -930,6 +930,10 @@
 .tables-table th:nth-child(1), .tables-table td:nth-child(1) { min-width: 11rem; }
 .tables-table th:nth-child(2), .tables-table td:nth-child(2) { min-width: 7rem; }
 .tables-table .button { white-space: nowrap; }
+.maps-table th:nth-child(n+2), .maps-table td:nth-child(n+2) { white-space: nowrap; }
+.maps-table th:nth-child(4), .maps-table td:nth-child(4) { width: 1%; text-align: right; }
+.maps-table th:nth-child(1), .maps-table td:nth-child(1) { min-width: 11rem; }
+.maps-table td strong .tables-pill, .tables-list strong .tables-pill { margin-left: 8px; font-size: 12px; font-weight: 500; }
 .tables-table td strong, .tables-table td small { display: block; }
 .tables-table td small, .tables-list small { color: var(--color-text-muted); }
 .tables-pill { padding: 2px 10px; border-radius: 999px; background: var(--color-border); font-size: 13px; }
