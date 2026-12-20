@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { buildTablesIndex, filterTablesIndex } from '../packages/latte-core/dist/index.js'
+import { buildMapsIndex, buildTablesIndex, filterTablesIndex } from '../packages/latte-core/dist/index.js'
 import { functionPathsFromRoutes, recordsLink, resolveProductRoute } from '../src/product/runtime.mjs'
 
 // All tables page (Latte#110): rows from the maps' tables, counts are read per row by the page.
@@ -33,6 +33,16 @@ assert.deepEqual(filterTablesIndex(other, '  ORD ', '').map((row) => row.table),
 assert.deepEqual(filterTablesIndex(other, 'pane/', '').map((row) => row.table), ['audit'])
 assert.deepEqual(filterTablesIndex(other, '', 'pane').map((row) => row.table), ['audit'])
 assert.deepEqual(filterTablesIndex(other, 'ord', 'pane'), [])
+
+// Maps index (Latte#153): system maps stay, rows link to the editor, same search and source filter.
+const mapRows = buildMapsIndex([
+  table('orders', { label: 'Orders' }, { version: 3 }),
+  table('maps_tables', { label: 'Maps' }, { system: true, source: 'pane' }),
+  table('Bad-Name', { label: 'Bad' }),
+])
+assert.deepEqual(mapRows.map((row) => [row.table, row.system, row.path]), [['maps_tables', true, '/maps/pane/maps_tables'], ['orders', false, '/maps/app/orders']])
+assert.deepEqual(filterTablesIndex(mapRows, 'pane/', '').map((row) => row.table), ['maps_tables'])
+assert.deepEqual(filterTablesIndex(mapRows, '', 'app').map((row) => row.table), ['orders'])
 
 // The route has no parameters, so the records function opens it from a maps menu item.
 const routes = [

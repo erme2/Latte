@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from '../../navigation'
 import {
   buildMapBody,
   buildMapEdit,
+  buildMapsIndex,
+  filterTablesIndex,
   mapFieldWidths,
   mapPaneErrorKey,
   mapSaveLosses,
@@ -11,18 +13,15 @@ import {
   paneErrorCode,
   paneErrorStatus,
   type MapEdit,
+  type MapsIndexRow,
   type MapFieldEdit,
   type MapGroupEdit,
-  type MapTableSummary,
   type TableMapResource,
 } from '@erme2/latte'
 import type { ProductPageProps } from '../contract'
 import type { ProductServices } from '../services'
 
 type Props = ProductPageProps<ProductServices>
-
-const mapEditorPath = (source: string, table: string) =>
-  `/maps/${encodeURIComponent(source)}/${encodeURIComponent(table)}`
 
 function saveFailureMessage(error: unknown): string {
   switch (paneErrorCode(error)) {
@@ -42,41 +41,107 @@ function paneFieldErrors(error: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(fields).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 }
 
+// The index keeps its search and source filter in the URL (?q=&source=), so a map opened from it
+// can link back to the same view and Back/Forward restore it.
+function indexQuery(search: string, source: string) {
+  const params = new URLSearchParams()
+  if (search.trim() !== '') params.set('q', search)
+  if (source !== '') params.set('source', source)
+  const text = params.toString()
+  return text === '' ? '' : `?${text}`
+}
+
+function readIndexQuery() {
+  const params = new URLSearchParams(window.location.search)
+  return { search: params.get('q') ?? '', source: params.get('source') ?? '' }
+}
+
 export function MapsList({ context }: Props) {
-  const [state, setState] = useState<{ status: 'loading' } | { status: 'error' } | { status: 'ready'; tables: MapTableSummary[] }>({ status: 'loading' })
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: MapsIndexRow[] }>({ status: 'loading' })
+  const [search, setSearch] = useState(() => readIndexQuery().search)
+  const [source, setSource] = useState(() => readIndexQuery().source)
 
   useEffect(() => {
     let current = true
     context.maps.getMaps()
-      .then(({ document }) => { if (current) setState({ status: 'ready', tables: document.data.attributes.tables }) })
+      .then(({ document }) => { if (current) setState({ status: 'ready', rows: buildMapsIndex(document.data.attributes.tables) }) })
       .catch(() => { if (current) setState({ status: 'error' }) })
     return () => { current = false }
   }, [context.maps])
 
+  const query = indexQuery(search, source)
+  useEffect(() => {
+    if (window.location.search !== query) window.history.replaceState(null, '', `${window.location.pathname}${query}`)
+  }, [query])
+
+  const all = useMemo(() => (state.status === 'ready' ? state.rows : []), [state])
+  const sources = useMemo(() => [...new Set(all.map((row) => row.source))].sort(), [all])
+  const shown = useMemo(() => filterTablesIndex(all, search, source), [all, search, source])
+  const editorHref = (row: MapsIndexRow) => `${row.path}${query}`
+
   return (
-    <section className="record-page">
-      <div className="record-toolbar"><h2>Maps</h2></div>
+    <section className="record-page tables-index maps-index">
+      <div className="record-toolbar">
+        <h2>Maps{state.status === 'ready' ? <span className="tables-badge">{all.length} mapped</span> : null}</h2>
+        {state.status === 'ready' && all.length > 0 ? (
+          <div className="tables-filters">
+            <select aria-label="Source" value={source} onChange={(event) => setSource(event.target.value)}>
+              <option value="">All sources</option>
+              {sources.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <input
+              type="search"
+              aria-label="Search maps"
+              placeholder="Search maps"
+              value={search}
+              maxLength={200}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+        ) : null}
+      </div>
       <p>A map says which fields of a table are exposed, how they are labelled and validated, and how the list and form look. Table structure comes from migrations and is not edited here.</p>
       {state.status === 'loading' ? <p aria-live="polite">Loading…</p> : null}
       {state.status === 'error' ? <p role="alert">Pane could not load the maps. Reload the page to try again.</p> : null}
-      {state.status === 'ready' ? (
-        state.tables.length === 0 ? <p>No tables are mapped yet.</p> : (
-          <div className="record-table">
-            <table aria-label="Mapped tables">
-              <thead><tr><th scope="col">Table</th><th scope="col">Source</th><th scope="col">Version</th><th scope="col">Actions</th></tr></thead>
-              <tbody>
-                {state.tables.map((table) => (
-                  <tr key={`${table.source}/${table.table}`}>
-                    <td>{table.ui?.label?.trim() || table.table}{table.system ? ' (system)' : ''}</td>
-                    <td>{table.source}</td>
-                    <td>{table.version}</td>
-                    <td><Link className="button secondary" href={mapEditorPath(table.source, table.table)}>{table.system ? 'View' : 'Edit'}</Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
+      {state.status === 'ready' && all.length === 0 ? <p>No tables are mapped yet.</p> : null}
+      {state.status === 'ready' && all.length > 0 && shown.length === 0 ? <p>No map matches your search.</p> : null}
+      {shown.length > 0 ? (
+        <>
+          <table className="tables-table maps-table" aria-label="Mapped tables">
+            <thead>
+              <tr>
+                <th scope="col">Map</th>
+                <th scope="col">Source</th>
+                <th scope="col">Version</th>
+                <th scope="col"><span className="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((row) => (
+                <tr key={`${row.source}/${row.table}`}>
+                  <td>
+                    <strong>{row.label}{row.system ? <span className="tables-pill">system</span> : null}</strong>
+                    <small>{row.source}/{row.table}</small>
+                  </td>
+                  <td><span className="tables-pill">{row.source}</span></td>
+                  <td>v{row.version}</td>
+                  <td><Link className="button secondary" href={editorHref(row)}>{row.system ? 'View' : 'Edit'} <span aria-hidden="true">›</span></Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="tables-list">
+            {shown.map((row) => (
+              <li key={`${row.source}/${row.table}`}>
+                <Link href={editorHref(row)}>
+                  <strong>{row.label}{row.system ? ' (system)' : ''}</strong>
+                  <small>v{row.version} · {row.source}/{row.table}</small>
+                  <span aria-hidden="true">›</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
     </section>
   )
@@ -395,7 +460,7 @@ function MapForm({ loaded, context, onSaved }: { loaded: Loaded; context: Props[
       {failure ? <p role="alert">{failure}</p> : null}
       <div className="record-actions">
         {!readOnly ? <button className="button" type="submit" disabled={busy}>Save map</button> : null}
-        <Link className="button secondary" href="/maps">Back to maps</Link>
+        <Link className="button secondary" href={`/maps${window.location.search}`}>Back to maps</Link>
       </div>
     </form>
   )
